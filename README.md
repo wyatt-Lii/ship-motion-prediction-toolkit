@@ -1,15 +1,24 @@
 # Ship Motion Prediction Toolkit
 
+[![tests](https://github.com/wyatt-Lii/ship-motion-prediction-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/wyatt-Lii/ship-motion-prediction-toolkit/actions/workflows/tests.yml)
+
 Baseline toolkit for short-term ship motion prediction (heave / pitch / roll),
 built for research prototyping: data utilities, classical and neural
 baselines, synthetic wave-driven motion, and evaluation metrics.
 Only dependency: NumPy.
 
+![AR(32) one-step heave prediction](docs/assets/prediction.png)
+
 ## Install
 
 ```bash
 pip install -e .
+# or run the example straight from a clone, no install needed:
+python examples/quickstart.py
 ```
+
+On the bundled synthetic benchmark (seed 0, 0.1 s-ahead heave),
+AR(32) reaches RMSE 0.0133 m, MAE 0.0106 m, correlation 0.9999.
 
 ## Quickstart
 

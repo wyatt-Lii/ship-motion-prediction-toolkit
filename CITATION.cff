@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this toolkit in your research, please cite it as below."
+title: "Ship Motion Prediction Toolkit"
+version: 0.1.0
+date-released: 2026-12-14
+license: MIT
+authors:
+  - name: "wyatt Li"
+    alias: wyatt-Lii
+repository-code: "https://github.com/wyatt-Lii/ship-motion-prediction-toolkit"
+keywords: [ship motion prediction, heave, pitch, roll, autoregression, GRU, wave]
