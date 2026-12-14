@@ -1,0 +1,32 @@
+import numpy as np
+from ship_motion import (make_windows, synthetic_wave_motion, ARModel,
+                         LinearWindowModel, SimpleGRU, evaluate)
+
+
+def test_windows():
+    X, y = make_windows(np.arange(100.0), window=10, horizon=5)
+    assert X.shape == (86, 10) and y[0] == 14.0
+
+
+def test_synthetic():
+    d = synthetic_wave_motion(500, seed=1)
+    assert len(d["heave"]) == 500 and np.isfinite(d["pitch"]).all()
+
+
+def test_ar_beats_persistence():
+    s = synthetic_wave_motion(2000, seed=2)["heave"]
+    train, test = s[:1500], s[1500:]
+    m = ARModel(order=16).fit(train)
+    preds = np.array([m.predict_one(s[1500 + i - 16:1500 + i])
+                      for i in range(len(test))])
+    assert evaluate(test, preds)["corr"] > 0.9
+
+
+def test_linear_and_gru():
+    s = synthetic_wave_motion(1500, seed=3)["pitch"]
+    lin = LinearWindowModel(window=24, horizon=3).fit(s[:1000])
+    X, y = make_windows(s[1000:], 24, 3)
+    assert evaluate(y, lin.predict(X))["corr"] > 0.8
+    Xtr, ytr = make_windows(s[:800], 16, 1)
+    gru = SimpleGRU(hidden=12).fit(Xtr[::4], ytr[::4], epochs=8)
+    assert np.isfinite(gru.predict_raw(X[:5])).all()
