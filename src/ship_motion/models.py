@@ -83,7 +83,7 @@ class SimpleGRU:
             h_new = (1 - z) * h + z * hh
             cache.append((xt, h, z, r, hh))
             h = h_new
-        return float(p["Wo"] @ h + p["bo"]), h, cache
+        return float(np.ravel(p["Wo"] @ h + p["bo"])[0]), h, cache
 
     def predict(self, X):
         return np.array([self._forward(x)[0] for x in np.asarray(X, dtype=float)])
