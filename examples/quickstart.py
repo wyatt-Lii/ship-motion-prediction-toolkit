@@ -1,5 +1,14 @@
-"""Quickstart: predict heave 1s ahead on synthetic wave motion."""
-from ship_motion import synthetic_wave_motion, make_windows, ARModel, evaluate
+"""Quickstart: predict heave 0.1s ahead on synthetic wave motion.
+
+Runs from a fresh clone without installing first:
+    python examples/quickstart.py
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from ship_motion import synthetic_wave_motion, ARModel, evaluate  # noqa: E402
 
 data = synthetic_wave_motion(n=3000, dt=0.1, seed=0)
 heave = data["heave"]
