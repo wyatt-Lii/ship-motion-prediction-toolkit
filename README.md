@@ -47,11 +47,44 @@ print(model.forecast(heave[-32:], steps=10))
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`
 - `examples/quickstart.py`, `tests/` (pytest)
 
+## Cross-sea-state generalisation
+
+`synthetic_wave_motion` takes `period_scale` / `amplitude_scale` /
+`noise_scale` sea-state factors (all 1.0 = reference benchmark).
+`examples/generalization.py` fits AR(32) and the Kalman baseline on the
+reference sea state and evaluates them one-step-ahead in shifted sea
+states (nRMSE = RMSE / test std):
+
+| sea state | heave std (m) | AR(32) RMSE | AR nRMSE | Kalman RMSE | Kalman nRMSE |
+|---|---|---|---|---|---|
+| reference | 0.716 | 0.0135 | 0.019 | 0.0203 | 0.028 |
+| calmer (amp x0.5) | 0.358 | 0.0131 | 0.037 | 0.0168 | 0.047 |
+| rougher (amp x2) | 1.432 | 0.0149 | 0.010 | 0.0306 | 0.021 |
+| shorter waves (period x0.75) | 0.698 | 0.0249 | 0.036 | 0.0275 | 0.039 |
+| longer waves (period x1.25) | 0.708 | 0.0139 | 0.020 | 0.0175 | 0.025 |
+| noisier sensors (noise x3) | 0.717 | 0.0390 | 0.054 | 0.0482 | 0.067 |
+| rough + short + noisy | 1.396 | 0.0577 | 0.041 | 0.0650 | 0.047 |
+
+Amplitude shift alone barely hurts (the dynamics are near-linear);
+shorter wave periods and sensor noise are what degrade both baselines.
+Reproduce with `python examples/generalization.py`.
+
 ## Roadmap
 
 - Multi-step / multi-DOF joint prediction
-- Vision-conditioned state inputs (wave field features)
+- Vision-conditioned state inputs (wave field / sea-surface image
+  features feeding the same forecasting baselines)
 - Physics-informed residuals (Cummins-equation skeleton)
+- Real-data loaders (AIS / motion-reference-unit logs)
+
+## Related projects
+
+- [PythonVehicleSimulator](https://github.com/cybergalactic/PythonVehicleSimulator)
+  — Fossen's marine-craft simulator; reference for synthetic data
+- [Deep learning models for ship motion prediction from images](https://github.com/Nazotron1923/Deep_learning_models_for_ship_motion_prediction_from_images)
+  — sea-surface images to motion, the vision route above
+- [Awesome-Ship-Model](https://github.com/JingQF/Awesome-Ship-Model)
+  — ship-motion simulation resources
 
 ## License
 

@@ -66,3 +66,24 @@ def test_input_validation():
     X, _ = make_windows(s, window=10, horizon=1)
     X[0, 0] = -999.0
     assert s[0] == 0.0
+
+
+def test_sea_state_scales():
+    import pytest
+    base = synthetic_wave_motion(2000, seed=5)
+    rough = synthetic_wave_motion(2000, seed=5, amplitude_scale=2.0,
+                                  noise_scale=0.0)
+    calm = synthetic_wave_motion(2000, seed=5, amplitude_scale=0.5,
+                                 noise_scale=0.0)
+    # same phases: doubling amplitude doubles the noise-free motion
+    assert np.std(rough["heave"]) > 3 * np.std(calm["heave"])
+    longer = synthetic_wave_motion(2000, seed=5, period_scale=1.5)
+    assert np.isfinite(longer["heave"]).all()
+    # default scales reproduce the reference benchmark exactly
+    again = synthetic_wave_motion(2000, seed=5, period_scale=1.0,
+                                  amplitude_scale=1.0, noise_scale=1.0)
+    assert np.array_equal(base["heave"], again["heave"])
+    with pytest.raises(ValueError):
+        synthetic_wave_motion(100, period_scale=0)
+    with pytest.raises(ValueError):
+        synthetic_wave_motion(100, amplitude_scale=-1)
