@@ -1,4 +1,4 @@
-"""Baseline predictors: AR, linear window regression, numpy GRU."""
+"""Baseline predictors: AR, linear window regression, Kalman, numpy GRU."""
 import numpy as np
 
 
@@ -49,6 +49,100 @@ class LinearWindowModel:
 
     def predict(self, X):
         return np.asarray(X, dtype=float) @ self.w_ + self.b_
+
+
+class KalmanModel:
+    """Constant-velocity Kalman filter baseline (state: position, velocity).
+
+    A classical state-space baseline for oscillatory motion series: the
+    filter tracks position/velocity from noisy observations and the
+    one-step prediction is the propagated position. ``fit`` estimates the
+    process-noise spectral density and measurement-noise variance from the
+    second differences of the training series unless they are given.
+
+    >>> model = KalmanModel(dt=0.1).fit([0.0, 0.1, 0.19, 0.27])
+    >>> len(model.forecast([0.0, 0.1, 0.19, 0.27], steps=3))
+    3
+    """
+
+    def __init__(self, dt=0.1, process_noise=None, measurement_noise=None):
+        if dt <= 0:
+            raise ValueError("dt must be positive")
+        self.dt = float(dt)
+        self.process_noise = process_noise
+        self.measurement_noise = measurement_noise
+        self.q_ = None
+        self.r_ = None
+
+    def fit(self, series):
+        s = np.asarray(series, dtype=float)
+        if len(s) < 3:
+            raise ValueError("need at least 3 samples to fit KalmanModel")
+        second_diff = np.diff(s, 2)
+        if self.process_noise is None:
+            accel = second_diff / self.dt ** 2
+            self.q_ = float(np.var(accel) * self.dt)
+        else:
+            self.q_ = float(self.process_noise)
+        if self.measurement_noise is None:
+            # Var(second difference) = 6 * measurement variance for white noise.
+            self.r_ = float(np.var(second_diff) / 6.0)
+        else:
+            self.r_ = float(self.measurement_noise)
+        self.q_ = max(self.q_, 1e-12)
+        self.r_ = max(self.r_, 1e-12)
+        return self
+
+    def _matrices(self):
+        if self.q_ is None or self.r_ is None:
+            raise RuntimeError("KalmanModel is not fitted yet")
+        dt = self.dt
+        F = np.array([[1.0, dt], [0.0, 1.0]])
+        Q = self.q_ * np.array([[dt ** 4 / 4.0, dt ** 3 / 2.0],
+                                [dt ** 3 / 2.0, dt ** 2]])
+        return F, Q
+
+    def _filter(self, series):
+        """Run the filter; return (one-step predictions, final state, P)."""
+        s = np.asarray(series, dtype=float)
+        if len(s) == 0:
+            raise ValueError("series must not be empty")
+        F, Q = self._matrices()
+        x = np.array([s[0], 0.0])
+        P = np.eye(2)
+        preds = np.empty(len(s))
+        for i, z in enumerate(s):
+            if i > 0:
+                x = F @ x
+                P = F @ P @ F.T + Q
+            preds[i] = x[0]
+            innovation = z - x[0]
+            S = P[0, 0] + self.r_
+            K = P[:, 0] / S
+            x = x + K * innovation
+            P = P - np.outer(K, P[0, :])
+        return preds, x, P
+
+    def predict_one(self, history):
+        """Predict the next value after ``history``."""
+        _, x, _ = self._filter(history)
+        F, _ = self._matrices()
+        return float((F @ x)[0])
+
+    def predict_series(self, series):
+        """One-step-ahead predictions for each point (first = first value)."""
+        preds, _, _ = self._filter(series)
+        return preds
+
+    def forecast(self, history, steps):
+        """Propagate the filtered state ``steps`` ahead without updates."""
+        _, x, _ = self._filter(history)
+        F, _ = self._matrices()
+        out = []
+        for _ in range(steps):
+            x = F @ x
+            out.append(x[0])
+        return np.asarray(out)
 
 
 def _sigmoid(x):

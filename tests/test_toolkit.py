@@ -1,6 +1,6 @@
 import numpy as np
 from ship_motion import (make_windows, synthetic_wave_motion, ARModel,
-                         LinearWindowModel, SimpleGRU, evaluate)
+                         LinearWindowModel, KalmanModel, SimpleGRU, evaluate)
 
 
 def test_windows():
@@ -30,3 +30,14 @@ def test_linear_and_gru():
     Xtr, ytr = make_windows(s[:800], 16, 1)
     gru = SimpleGRU(hidden=12).fit(Xtr[::4], ytr[::4], epochs=8)
     assert np.isfinite(gru.predict_raw(X[:5])).all()
+
+
+def test_kalman_one_step():
+    s = synthetic_wave_motion(3000, dt=0.1, seed=0)["heave"]
+    model = KalmanModel(dt=0.1).fit(s[:2000])
+    preds = model.predict_series(s)[2000:]
+    result = evaluate(s[2000:], preds)
+    assert result["corr"] > 0.99
+    assert result["rmse"] < 0.05
+    assert np.isfinite(model.predict_one(s[:2000]))
+    assert model.forecast(s[:2000], steps=10).shape == (10,)

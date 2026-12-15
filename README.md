@@ -18,7 +18,9 @@ python examples/quickstart.py
 ```
 
 On the bundled synthetic benchmark (seed 0, 0.1 s-ahead heave),
-AR(32) reaches RMSE 0.0133 m, MAE 0.0106 m, correlation 0.9999.
+AR(32) reaches RMSE 0.0133 m, MAE 0.0106 m, correlation 0.9999;
+the constant-velocity Kalman baseline reaches RMSE 0.0209 m,
+MAE 0.0168 m, correlation 0.9998.
 
 ## Quickstart
 
@@ -38,8 +40,10 @@ print(model.forecast(heave[-32:], steps=10))
 - `ship_motion.data` — CSV series loading, sliding-window datasets,
   synthetic wave motion generator (JONSWAP-like component spread)
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
-  `LinearWindowModel` (ridge), `SimpleGRU` (pure-NumPy GRU with manual
-  BPTT + Adam, for teaching/baselines; use PyTorch for production)
+  `LinearWindowModel` (ridge), `KalmanModel` (constant-velocity Kalman
+  filter, noise levels estimated from the training series), `SimpleGRU`
+  (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
+  use PyTorch for production)
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`
 - `examples/quickstart.py`, `tests/` (pytest)
 
