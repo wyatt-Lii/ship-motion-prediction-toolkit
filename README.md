@@ -1,6 +1,9 @@
 # Ship Motion Prediction Toolkit
 
 [![tests](https://github.com/wyatt-Lii/ship-motion-prediction-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/wyatt-Lii/ship-motion-prediction-toolkit/actions/workflows/tests.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![NumPy only](https://img.shields.io/badge/dependencies-NumPy%20only-orange.svg)](pyproject.toml)
 
 Baseline toolkit for short-term ship motion prediction (heave / pitch / roll),
 built for research prototyping: data utilities, classical and neural
@@ -12,10 +15,16 @@ Only dependency: NumPy.
 ## Install
 
 ```bash
-pip install -e .
+# install straight from GitHub (not on PyPI yet):
+pip install git+https://github.com/wyatt-Lii/ship-motion-prediction-toolkit.git
+# or from a clone, editable:
+git clone https://github.com/wyatt-Lii/ship-motion-prediction-toolkit.git
+cd ship-motion-prediction-toolkit && pip install -e .
 # or run the example straight from a clone, no install needed:
 python examples/quickstart.py
 ```
+
+Requires Python 3.10+ (CI-tested on 3.10–3.12); sole dependency NumPy.
 
 On the bundled synthetic benchmark (seed 0, 0.1 s-ahead heave),
 AR(32) reaches RMSE 0.0133 m, MAE 0.0106 m, correlation 0.9999;
