@@ -5,12 +5,16 @@ import numpy as np
 class ARModel:
     """Autoregressive model of order p, fit by least squares."""
     def __init__(self, order=8):
+        if order < 1:
+            raise ValueError("order must be >= 1")
         self.order = order
         self.coef_ = None
         self.intercept_ = 0.0
 
     def fit(self, series):
         s = np.asarray(series, dtype=float)
+        if s.ndim != 1 or len(s) <= self.order:
+            raise ValueError("need a 1-D series longer than order")
         X, y = [], []
         for i in range(self.order, len(s)):
             X.append(s[i - self.order:i][::-1]); y.append(s[i])
@@ -21,7 +25,12 @@ class ARModel:
         return self
 
     def predict_one(self, history):
-        h = np.asarray(history, dtype=float)[-self.order:][::-1]
+        if self.coef_ is None:
+            raise RuntimeError("ARModel is not fitted yet")
+        history = np.asarray(history, dtype=float)
+        if len(history) < self.order:
+            raise ValueError("history shorter than order")
+        h = history[-self.order:][::-1]
         return float(h @ self.coef_ + self.intercept_)
 
     def forecast(self, history, steps):
@@ -36,6 +45,8 @@ class ARModel:
 class LinearWindowModel:
     """Ridge regression from a sliding window to horizon-ahead value."""
     def __init__(self, window=32, horizon=1, alpha=1e-3):
+        if window < 1 or horizon < 1 or alpha < 0:
+            raise ValueError("window/horizon must be >= 1 and alpha >= 0")
         self.window, self.horizon, self.alpha = window, horizon, alpha
         self.w_ = None; self.b_ = 0.0
 
@@ -48,6 +59,8 @@ class LinearWindowModel:
         return self
 
     def predict(self, X):
+        if self.w_ is None:
+            raise RuntimeError("LinearWindowModel is not fitted yet")
         return np.asarray(X, dtype=float) @ self.w_ + self.b_
 
 
@@ -120,7 +133,10 @@ class KalmanModel:
             S = P[0, 0] + self.r_
             K = P[:, 0] / S
             x = x + K * innovation
-            P = P - np.outer(K, P[0, :])
+            # Joseph form: keeps P symmetric positive-semidefinite
+            # despite floating-point rounding on long series.
+            I_KH = np.eye(2); I_KH[:, 0] -= K
+            P = I_KH @ P @ I_KH.T + self.r_ * np.outer(K, K)
         return preds, x, P
 
     def predict_one(self, history):
@@ -146,7 +162,9 @@ class KalmanModel:
 
 
 def _sigmoid(x):
-    return 1.0 / (1.0 + np.exp(-x))
+    # Clip before exp: identical results in float64, no overflow warning
+    # for large-magnitude pre-activations during early training.
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -500.0, 500.0)))
 
 
 class SimpleGRU:

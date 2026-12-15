@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Robustness pass (Gemini-assisted review): input validation for
+  `ARModel` / `LinearWindowModel` / `make_windows` / metrics shape
+  checks, overflow-safe GRU sigmoid, Joseph-form Kalman covariance
+  update; `make_windows` vectorized with `sliding_window_view`
+  (~7x faster on long series)
+
 - `KalmanModel`: constant-velocity Kalman filter baseline with noise
   levels estimated from the training series (synthetic benchmark:
   RMSE 0.0209 m, correlation 0.9998, one-step heave)

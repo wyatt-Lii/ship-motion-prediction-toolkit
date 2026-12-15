@@ -41,3 +41,28 @@ def test_kalman_one_step():
     assert result["rmse"] < 0.05
     assert np.isfinite(model.predict_one(s[:2000]))
     assert model.forecast(s[:2000], steps=10).shape == (10,)
+
+
+def test_input_validation():
+    import pytest
+    with pytest.raises(ValueError):
+        make_windows(np.zeros((10, 2)), window=4)
+    with pytest.raises(ValueError):
+        make_windows(np.arange(5.0), window=10)
+    with pytest.raises(ValueError):
+        ARModel(order=0)
+    with pytest.raises(ValueError):
+        ARModel(order=8).fit(np.arange(5.0))
+    with pytest.raises(RuntimeError):
+        ARModel(order=4).predict_one(np.arange(10.0))
+    with pytest.raises(ValueError):
+        ARModel(order=4).fit(np.arange(20.0)).predict_one(np.arange(2.0))
+    with pytest.raises(RuntimeError):
+        LinearWindowModel().predict(np.zeros((2, 32)))
+    with pytest.raises(ValueError):
+        evaluate(np.zeros(3), np.zeros(4))
+    # windows are an independent writable copy, not a view of the input
+    s = np.arange(50.0)
+    X, _ = make_windows(s, window=10, horizon=1)
+    X[0, 0] = -999.0
+    assert s[0] == 0.0
