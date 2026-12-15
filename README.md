@@ -45,7 +45,8 @@ print(model.forecast(heave[-32:], steps=10))
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
   use PyTorch for production)
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`
-- `examples/quickstart.py`, `tests/` (pytest)
+- `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
+  `horizon_benchmark.py` (multi-horizon decay); `tests/` (pytest)
 
 ## Cross-sea-state generalisation
 
@@ -68,6 +69,25 @@ states (nRMSE = RMSE / test std):
 Amplitude shift alone barely hurts (the dynamics are near-linear);
 shorter wave periods and sensor noise are what degrade both baselines.
 Reproduce with `python examples/generalization.py`.
+
+## Multi-horizon benchmark
+
+One-step scores flatter every model; usable lead time is what matters.
+`examples/horizon_benchmark.py` (heave, reference sea state, held-out
+RMSE in metres; ridge is trained directly per horizon, AR/Kalman are
+propagated recursively):
+
+| horizon | AR(32) | Ridge | Kalman |
+|---|---|---|---|
+| 0.1 s | 0.0133 | 0.0133 | 0.0201 |
+| 0.5 s | 0.0252 | 0.0262 | 0.1054 |
+| 1.0 s | 0.0595 | 0.0594 | 0.3158 |
+| 2.0 s | 0.1710 | 0.1669 | 1.0123 |
+| 5.0 s | 0.3517 | 0.3010 | 3.2828 |
+
+The constant-velocity Kalman baseline is competitive one step ahead but
+diverges at longer horizons (it extrapolates velocity, not oscillation)
+— exactly the failure mode a learned dynamics model must beat.
 
 ## Roadmap
 

@@ -87,3 +87,29 @@ def test_sea_state_scales():
         synthetic_wave_motion(100, period_scale=0)
     with pytest.raises(ValueError):
         synthetic_wave_motion(100, amplitude_scale=-1)
+
+
+def test_linear_offset_series():
+    # Regression test: intercept must account for feature means, so a
+    # series with a large offset (e.g. draft) is not systematically biased.
+    s = synthetic_wave_motion(3000, seed=0)["heave"] + 5.0
+    m = LinearWindowModel(window=32, horizon=1).fit(s[:2000])
+    X, y = make_windows(s[2000:], 32, 1)
+    assert evaluate(y, m.predict(X))["rmse"] < 0.03
+
+
+def test_load_csv_by_name(tmp_path=None):
+    import tempfile, os
+    from ship_motion import load_csv_series
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "w") as f:
+        f.write("time,heave,pitch\n0.0,0.10,1.0\n0.1,0.20,1.1\n\n0.2,0.15,0.9\n")
+    try:
+        assert np.allclose(load_csv_series(path, column="heave"),
+                           [0.10, 0.20, 0.15])
+        assert np.allclose(load_csv_series(path, column=2), [1.0, 1.1, 0.9])
+        import pytest
+        with pytest.raises(ValueError):
+            load_csv_series(path, column="roll")
+    finally:
+        os.unlink(path)

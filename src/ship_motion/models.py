@@ -53,9 +53,13 @@ class LinearWindowModel:
     def fit(self, series):
         from .data import make_windows
         X, y = make_windows(series, self.window, self.horizon)
-        A = X.T @ X + self.alpha * np.eye(self.window)
-        self.w_ = np.linalg.solve(A, X.T @ (y - y.mean()))
-        self.b_ = float(y.mean())
+        # Centre both sides: intercept is mean(y) - mean(X) @ w, so a
+        # series with a nonzero offset (e.g. draft) is not biased.
+        x_mean = X.mean(axis=0)
+        Xc, yc = X - x_mean, y - y.mean()
+        A = Xc.T @ Xc + self.alpha * np.eye(self.window)
+        self.w_ = np.linalg.solve(A, Xc.T @ yc)
+        self.b_ = float(y.mean() - x_mean @ self.w_)
         return self
 
     def predict(self, X):

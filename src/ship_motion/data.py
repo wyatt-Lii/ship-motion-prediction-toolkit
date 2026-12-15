@@ -4,18 +4,35 @@ import numpy as np
 
 
 def load_csv_series(path, column=0, skip_header=True):
-    """Load a 1-D float series from a CSV column."""
+    """Load a 1-D float series from a CSV column.
+
+    ``column`` may be an integer index or a header name (e.g. ``"heave"``),
+    which is how real motion-sensor exports usually arrive. Blank lines
+    are skipped; a non-numeric cell raises ``ValueError`` with its line
+    number instead of silently corrupting the series.
+    """
     vals = []
     with open(path, newline="") as f:
-        rows = list(csv.reader(f))
-    if skip_header and rows:
+        rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
+    if not rows:
+        raise ValueError("CSV file is empty")
+    if isinstance(column, str):
+        header = [c.strip() for c in rows[0]]
+        if column not in header:
+            raise ValueError(f"column {column!r} not in header {header}")
+        column, rows = header.index(column), rows[1:]
+    elif skip_header:
         try:
             float(rows[0][column])
         except (ValueError, IndexError):
             rows = rows[1:]
-    for r in rows:
-        if r:
+    for i, r in enumerate(rows, start=1):
+        try:
             vals.append(float(r[column]))
+        except (ValueError, IndexError) as exc:
+            raise ValueError(f"bad numeric value at data row {i}: {r!r}") from exc
+    if not vals:
+        raise ValueError("no numeric data rows found")
     return np.asarray(vals, dtype=float)
 
 

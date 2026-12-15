@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix `LinearWindowModel` intercept bias (Gemini-assisted review): the
+  ridge fit centred targets but not features, so series with a nonzero
+  offset (e.g. draft) were systematically biased (offset benchmark RMSE
+  0.152 -> 0.013 m); regression test added
+- `load_csv_series` accepts a header name (`column="heave"`), skips
+  blank lines and reports bad cells with their row number
+- `examples/horizon_benchmark.py`: multi-horizon (0.1-5 s) RMSE decay
+  for AR / ridge / Kalman, with the table in the README
+
 - Cross-sea-state generalisation: `synthetic_wave_motion` gains
   `period_scale` / `amplitude_scale` / `noise_scale` sea-state factors
   (defaults reproduce the reference benchmark exactly);
