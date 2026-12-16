@@ -53,7 +53,9 @@ print(model.forecast(heave[-32:], steps=10))
   filter, noise levels estimated from the training series), `SimpleGRU`
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
   use PyTorch for production)
-- `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`
+- `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`,
+  split-conformal prediction intervals (`conformal_interval`,
+  `interval_coverage`)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay); `tests/` (pytest)
 
@@ -97,6 +99,19 @@ propagated recursively):
 The constant-velocity Kalman baseline is competitive one step ahead but
 diverges at longer horizons (it extrapolates velocity, not oscillation)
 — exactly the failure mode a learned dynamics model must beat.
+
+## Prediction intervals (uncertainty)
+
+A point forecast says nothing about how wrong it may be.
+`conformal_interval(y_cal, yhat_cal, yhat, level=0.9)` builds a
+split-conformal interval from calibration residuals (finite-sample
+corrected quantile, no distributional assumptions). On the synthetic
+benchmark (AR(32), calibrated on 1000 held-out points, tested on the
+next 1000): nominal 90% gives half-width 0.0225 m and empirical
+coverage 0.902. Calibrated on the reference sea state but tested in a
+rougher, noisier one (amplitude x2, noise x3), coverage collapses to
+0.436 — intervals must be recalibrated per sea state, which is exactly
+the failure mode a world-model / adaptive approach has to fix.
 
 ## Roadmap
 

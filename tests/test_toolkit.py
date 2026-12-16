@@ -113,3 +113,23 @@ def test_load_csv_by_name(tmp_path=None):
             load_csv_series(path, column="roll")
     finally:
         os.unlink(path)
+
+
+def test_conformal_interval_coverage():
+    # Calibrate on the first half of held-out residuals, check coverage
+    # on the second half: nominal 90% should land near 0.9, and the
+    # interval must bracket the point forecast symmetrically.
+    from ship_motion import conformal_interval, interval_coverage
+    s = synthetic_wave_motion(4000, seed=0)["heave"]
+    m = ARModel(order=32).fit(s[:2000])
+    preds = np.array([m.predict_one(s[2000 + i - 32:2000 + i])
+                      for i in range(2000)])
+    y = s[2000:]
+    lower, upper = conformal_interval(y[:1000], preds[:1000],
+                                      preds[1000:], level=0.9)
+    assert np.all(lower <= preds[1000:]) and np.all(upper >= preds[1000:])
+    cov = interval_coverage(y[1000:], lower, upper)
+    assert 0.82 < cov < 0.98
+    import pytest
+    with pytest.raises(ValueError):
+        conformal_interval(y[:10], preds[:10], preds[:5], level=1.0)

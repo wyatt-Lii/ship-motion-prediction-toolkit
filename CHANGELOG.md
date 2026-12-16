@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `conformal_interval` / `interval_coverage`: split-conformal
+  prediction intervals from calibration residuals; on the synthetic
+  benchmark nominal 90% covers 0.902 in-distribution but only 0.436
+  under a rougher/noisier sea state (README documents both)
+
+- CI: bump actions/checkout and actions/setup-python to v7 (Node 24,
+  clears the Node 20 deprecation warnings), add Python 3.13 to the
+  test matrix, and enable weekly Dependabot updates for GitHub Actions
+
 - Fix `LinearWindowModel` intercept bias (Gemini-assisted review): the
   ridge fit centred targets but not features, so series with a nonzero
   offset (e.g. draft) were systematically biased (offset benchmark RMSE
