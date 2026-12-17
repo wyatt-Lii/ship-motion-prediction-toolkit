@@ -133,3 +133,24 @@ def test_conformal_interval_coverage():
     import pytest
     with pytest.raises(ValueError):
         conformal_interval(y[:10], preds[:10], preds[:5], level=1.0)
+
+
+def test_motion_sickness_dose():
+    # ISO 2631-1 Annex D worked relation: constant weighted vertical
+    # acceleration 0.35 m/s^2 for 1 h -> MSDV = 0.35*sqrt(3600) = 21
+    # m/s^1.5, incidence = MSDV/3 = 7% of unadapted adults.
+    from ship_motion import motion_sickness_dose, vomiting_incidence
+    dose = motion_sickness_dose(np.full(36000, 0.35), dt=0.1)
+    assert abs(dose - 21.0) < 1e-9
+    assert abs(vomiting_incidence(dose) - 7.0) < 1e-9
+    assert vomiting_incidence(1e6) == 100.0  # capped
+    # dose grows with sqrt(duration), not linearly
+    assert abs(motion_sickness_dose(np.full(144000, 0.35), 0.1)
+               - 2 * dose) < 1e-9
+    import pytest
+    with pytest.raises(ValueError):
+        motion_sickness_dose([], dt=0.1)
+    with pytest.raises(ValueError):
+        motion_sickness_dose([0.1], dt=0)
+    with pytest.raises(ValueError):
+        vomiting_incidence(-1.0)

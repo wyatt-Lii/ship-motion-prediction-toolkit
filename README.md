@@ -55,7 +55,8 @@ print(model.forecast(heave[-32:], steps=10))
   use PyTorch for production)
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`,
   split-conformal prediction intervals (`conformal_interval`,
-  `interval_coverage`)
+  `interval_coverage`), motion-sickness dose (`motion_sickness_dose`,
+  `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay); `tests/` (pytest)
 
@@ -112,6 +113,24 @@ coverage 0.902. Calibrated on the reference sea state but tested in a
 rougher, noisier one (amplitude x2, noise x3), coverage collapses to
 0.436 — intervals must be recalibrated per sea state, which is exactly
 the failure mode a world-model / adaptive approach has to fix.
+
+## Motion-sickness dose (application layer)
+
+Forecasts earn their keep when they feed a decision. `motion_sickness_dose`
+implements the ISO 2631-1 Annex D dose value
+`MSDV = sqrt(integral of a_w^2 dt)` (m/s^1.5) from frequency-weighted
+(Wf) vertical acceleration, and `vomiting_incidence` maps it to the
+estimated percentage of unadapted adults who may vomit (`MSDV / 3`,
+capped at 100%). Sanity anchor: a constant weighted 0.35 m/s^2 for one
+hour gives MSDV 21.0 and 7% incidence.
+
+On the synthetic benchmark (noise-free heave, double-differentiated,
+**unweighted** — a screening number only, since Wf attenuates away from
+~0.17 Hz), two hours gives MSDV 45.8 / ~15% incidence in the reference
+sea state and 91.6 / ~31% at double amplitude. Caveat found the hard
+way: double-differentiating noisy displacement inflates the dose badly
+(sensor noise dominates the second derivative) — feed measured or
+smoothed, Wf-weighted acceleration for a standards-grade value.
 
 ## Roadmap
 

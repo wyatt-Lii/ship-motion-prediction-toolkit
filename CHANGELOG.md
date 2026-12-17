@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `motion_sickness_dose` / `vomiting_incidence`: ISO 2631-1 Annex D
+  motion-sickness dose value and estimated vomiting incidence from
+  Wf-weighted vertical acceleration (worked anchor 0.35 m/s^2 x 1 h ->
+  MSDV 21.0, 7%); README documents the unweighted synthetic screening
+  numbers and the noisy-displacement double-differentiation caveat
+
 - `conformal_interval` / `interval_coverage`: split-conformal
   prediction intervals from calibration residuals; on the synthetic
   benchmark nominal 90% covers 0.902 in-distribution but only 0.436

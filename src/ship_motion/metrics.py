@@ -61,3 +61,35 @@ def interval_coverage(y, lower, upper):
     y, lower = _pair(y, lower)
     _, upper = _pair(y, upper)
     return float(np.mean((y >= lower) & (y <= upper)))
+
+
+def motion_sickness_dose(accel, dt):
+    """Motion sickness dose value (MSDV, m/s**1.5), ISO 2631-1 Annex D.
+
+    ``MSDV = sqrt(integral of a_w(t)**2 dt)`` where ``a_w`` is the
+    frequency-weighted (Wf) vertical acceleration in m/s**2 sampled every
+    ``dt`` seconds. Pass already-weighted acceleration for a standards
+    value; raw (unweighted) heave acceleration gives only a rough
+    screening number, since Wf attenuates away from ~0.17 Hz. Dose grows
+    with sqrt(exposure time), so compare equal durations.
+    """
+    a = np.asarray(accel, float)
+    if a.size == 0 or not np.isfinite(a).all():
+        raise ValueError("accel must be non-empty and finite")
+    if not np.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be positive")
+    return float(np.sqrt(np.sum(a ** 2) * dt))
+
+
+def vomiting_incidence(msdv, km=1.0 / 3.0):
+    """Estimated % of unadapted adults who may vomit, ISO 2631-1 Annex D.
+
+    ``incidence = km * MSDV`` with ``km = 1/3`` for a mixed population of
+    unadapted adults; capped at 100%. A population estimate, not a
+    per-person prediction.
+    """
+    if not np.isfinite(msdv) or msdv < 0:
+        raise ValueError("msdv must be non-negative")
+    if not np.isfinite(km) or km <= 0:
+        raise ValueError("km must be positive")
+    return float(min(100.0, km * msdv))
