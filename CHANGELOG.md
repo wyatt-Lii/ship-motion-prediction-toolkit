@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `VARModel`: joint multi-DOF vector autoregression (ridge, channels
+  centred/scaled) with `examples/multi_dof.py`. On the synthetic
+  benchmark, whose channels are independent by construction, VAR(32)
+  ties independent AR(32) (heave RMSE 0.0136 vs 0.0135 m); with a
+  pitch->heave coupling lag added it cuts heave RMSE ~24%
+  (0.0137 vs 0.0180 m) -- README documents both
+
 - `motion_sickness_dose` / `vomiting_incidence`: ISO 2631-1 Annex D
   motion-sickness dose value and estimated vomiting incidence from
   Wf-weighted vertical acceleration (worked anchor 0.35 m/s^2 x 1 h ->

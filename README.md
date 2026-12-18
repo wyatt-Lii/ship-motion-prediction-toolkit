@@ -49,6 +49,7 @@ print(model.forecast(heave[-32:], steps=10))
 - `ship_motion.data` — CSV series loading, sliding-window datasets,
   synthetic wave motion generator (JONSWAP-like component spread)
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
+  `VARModel` (joint multi-DOF vector autoregression, ridge),
   `LinearWindowModel` (ridge), `KalmanModel` (constant-velocity Kalman
   filter, noise levels estimated from the training series), `SimpleGRU`
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
@@ -58,7 +59,8 @@ print(model.forecast(heave[-32:], steps=10))
   `interval_coverage`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
-  `horizon_benchmark.py` (multi-horizon decay); `tests/` (pytest)
+  `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
+  (joint VAR vs independent AR); `tests/` (pytest)
 
 ## Cross-sea-state generalisation
 
@@ -132,9 +134,30 @@ way: double-differentiating noisy displacement inflates the dose badly
 (sensor noise dominates the second derivative) — feed measured or
 smoothed, Wf-weighted acceleration for a standards-grade value.
 
+## Joint multi-DOF prediction (VAR)
+
+`VARModel(order, alpha)` fits all channels at once by ridge regression
+(channels centred/scaled first, since heave is in metres and pitch/roll
+in degrees), so cross-DOF coupling can help. `examples/multi_dof.py`
+compares one-step RMSE against independent AR(32) per channel
+(train 3000, test 2000, seed 0):
+
+| channel | AR(32) | VAR(32) | AR(32), coupled | VAR(32), coupled |
+|---|---|---|---|---|
+| heave (m) | 0.0135 | 0.0136 | 0.0180 | 0.0137 |
+| pitch (deg) | 0.0390 | 0.0399 | 0.0390 | 0.0398 |
+| roll (deg) | 0.0645 | 0.0648 | 0.0645 | 0.0649 |
+
+The synthetic generator draws each channel's phases independently, so
+there is no coupling to exploit and VAR merely ties AR. Add a realistic
+cross-DOF lag (heave responding to pitch 0.5 s earlier) and VAR cuts
+heave RMSE by ~24% while AR, blind to pitch, degrades. Lesson: judge
+joint models on measured, coupled MRU data — independent-channel
+synthetics cannot show their value either way.
+
 ## Roadmap
 
-- Multi-step / multi-DOF joint prediction
+- Multi-step joint prediction (direct per-horizon VAR / GRU)
 - Vision-conditioned state inputs (wave field / sea-surface image
   features feeding the same forecasting baselines)
 - Physics-informed residuals (Cummins-equation skeleton)

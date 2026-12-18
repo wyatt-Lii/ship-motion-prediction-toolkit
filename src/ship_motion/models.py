@@ -1,4 +1,4 @@
-"""Baseline predictors: AR, linear window regression, Kalman, numpy GRU."""
+"""Baseline predictors: AR, VAR, linear window regression, Kalman, GRU."""
 import numpy as np
 
 
@@ -39,6 +39,71 @@ class ARModel:
         for _ in range(steps):
             nxt = self.predict_one(hist)
             out.append(nxt); hist.append(nxt)
+        return np.asarray(out)
+
+
+class VARModel:
+    """Vector autoregression: joint multi-DOF one-step prediction.
+
+    Fits ``y_t = sum_k A_k y_{t-k}`` by ridge regression on all channels
+    at once (e.g. heave/pitch/roll stacked as columns), so cross-channel
+    coupling -- pitch leading heave, say -- can help. Channels are
+    centred and scaled by their training std first, since heave (m) and
+    pitch/roll (deg) live on different scales and ridge would otherwise
+    penalise them unevenly. On uncoupled channels expect no gain over
+    independent AR models (see ``examples/multi_dof.py``); the joint
+    model earns its keep only when the DOFs really are coupled, as in
+    measured motion-reference-unit data.
+    """
+
+    def __init__(self, order=16, alpha=1e-3):
+        if order < 1 or alpha < 0:
+            raise ValueError("order must be >= 1 and alpha >= 0")
+        self.order, self.alpha = order, alpha
+        self.coef_ = None  # (order * n_channels, n_channels), standardised
+        self.mean_ = None
+        self.scale_ = None
+
+    def fit(self, data):
+        Y = np.asarray(data, dtype=float)
+        if Y.ndim != 2 or Y.shape[1] < 1 or len(Y) <= self.order:
+            raise ValueError("need a 2-D array (n, channels), n > order")
+        if not np.isfinite(Y).all():
+            raise ValueError("data must be finite")
+        self.mean_ = Y.mean(axis=0)
+        self.scale_ = Y.std(axis=0)
+        self.scale_[self.scale_ == 0] = 1.0  # constant channel: centre only
+        Z = (Y - self.mean_) / self.scale_
+        # Lag-major features: [y_{t-1}, y_{t-2}, ..., y_{t-order}]
+        X = np.hstack([Z[self.order - k - 1: len(Z) - k - 1]
+                       for k in range(self.order)])
+        y = Z[self.order:]
+        A = X.T @ X + self.alpha * np.eye(X.shape[1])
+        self.coef_ = np.linalg.solve(A, X.T @ y)
+        return self
+
+    def predict_one(self, history):
+        """Predict the next row after ``history`` (n, channels)."""
+        if self.coef_ is None:
+            raise RuntimeError("VARModel is not fitted yet")
+        H = np.asarray(history, dtype=float)
+        if H.ndim != 2 or H.shape[1] != len(self.mean_):
+            raise ValueError("history must be (n, channels) as fitted")
+        if len(H) < self.order:
+            raise ValueError("history shorter than order")
+        z = ((H[-self.order:][::-1] - self.mean_) / self.scale_).ravel()
+        return (z @ self.coef_) * self.scale_ + self.mean_
+
+    def forecast(self, history, steps):
+        """Recursively forecast ``steps`` rows ahead; returns (steps, d)."""
+        if steps < 1:
+            raise ValueError("steps must be >= 1")
+        hist = [row for row in np.asarray(history, dtype=float)]
+        out = []
+        for _ in range(steps):
+            nxt = self.predict_one(np.asarray(hist))
+            out.append(nxt)
+            hist.append(nxt)
         return np.asarray(out)
 
 

@@ -154,3 +154,42 @@ def test_motion_sickness_dose():
         motion_sickness_dose([0.1], dt=0)
     with pytest.raises(ValueError):
         vomiting_incidence(-1.0)
+
+
+def test_var_joint_prediction():
+    # Coupled channels: heave responds to pitch lagged 5 steps, which an
+    # independent AR cannot see but a joint VAR can -- VAR must win there.
+    # On the independent synthetic channels it should roughly tie AR.
+    from ship_motion import VARModel
+    d = synthetic_wave_motion(n=5000, dt=0.1, seed=0)
+    Y = np.column_stack([d["heave"], d["pitch"], d["roll"]])
+    coupled = Y.copy()
+    coupled[5:, 0] += 0.3 * Y[:-5, 1]
+    for data, var_must_win in [(coupled, True), (Y, False)]:
+        train, test = data[:3000], data[3000:]
+        var = VARModel(order=32).fit(train)
+        var_preds = np.array(
+            [var.predict_one(data[3000 + i - 32:3000 + i])
+             for i in range(len(test))])
+        ar = ARModel(order=32).fit(train[:, 0])
+        ar_preds = [ar.predict_one(data[3000 + i - 32:3000 + i, 0])
+                    for i in range(len(test))]
+        var_rmse = evaluate(test[:, 0], var_preds[:, 0])["rmse"]
+        ar_rmse = evaluate(test[:, 0], ar_preds)["rmse"]
+        if var_must_win:
+            assert var_rmse < 0.85 * ar_rmse
+        else:
+            assert var_rmse < 1.1 * ar_rmse  # tie, not a blow-up
+    # forecast shape, offset channels (centring/scaling), validation
+    model = VARModel(order=8).fit(Y[:1000] + np.array([5.0, 10.0, -3.0]))
+    assert model.forecast(Y[:1000], steps=10).shape == (10, 3)
+    assert np.isfinite(model.predict_one(Y[:100])).all()
+    import pytest
+    with pytest.raises(ValueError):
+        VARModel(order=0)
+    with pytest.raises(ValueError):
+        VARModel(order=8).fit(np.arange(100.0))  # 1-D, not (n, channels)
+    with pytest.raises(RuntimeError):
+        VARModel(order=8).predict_one(Y[:100])
+    with pytest.raises(ValueError):
+        VARModel(order=8).fit(Y[:1000]).predict_one(Y[:4])
