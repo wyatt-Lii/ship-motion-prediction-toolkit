@@ -155,6 +155,24 @@ heave RMSE by ~24% while AR, blind to pitch, degrades. Lesson: judge
 joint models on measured, coupled MRU data — independent-channel
 synthetics cannot show their value either way.
 
+## Quiescent windows (go / no-go)
+
+Many operations do not need a forecast curve, they need a calm window:
+landing, personnel transfer and crane lifts all wait for heave, pitch
+and roll to stay inside limits together for long enough.
+`quiescent_windows(channels, thresholds, dt, min_duration)` returns
+the maximal `(start_s, end_s)` runs where every channel is within its
+absolute threshold (no defaults -- limits are operation-specific).
+Run it on a forecast to plan, on measured motion to audit.
+
+On one synthetic hour (seed 0, thresholds heave 0.5 m / pitch 2 deg /
+roll 3 deg, minimum 5 s): the reference sea state gives only
+3 windows totalling 20.6 s (longest 8.3 s), half amplitude gives
+124 windows covering 42% of the hour, and double amplitude gives
+none. Joint limits are far stricter than any single channel -- and
+the synthetic channels are independent, so treat the counts as an
+illustration of the method, not an operability estimate.
+
 ## Roadmap
 
 - Multi-step joint prediction (direct per-horizon VAR / GRU)

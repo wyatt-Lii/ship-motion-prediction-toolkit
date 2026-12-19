@@ -193,3 +193,29 @@ def test_var_joint_prediction():
         VARModel(order=8).predict_one(Y[:100])
     with pytest.raises(ValueError):
         VARModel(order=8).fit(Y[:1000]).predict_one(Y[:4])
+
+
+def test_quiescent_windows():
+    # Calm only where ALL channels are within threshold, and only runs
+    # at least min_duration long count; end is exclusive.
+    from ship_motion import quiescent_windows
+    heave = np.array([0.0] * 30 + [1.0] + [0.0] * 10 + [0.0] * 40)
+    pitch = np.zeros_like(heave)
+    pitch[60:] = 5.0  # second long heave-calm run is not pitch-calm
+    windows = quiescent_windows(
+        {"heave": heave, "pitch": pitch},
+        {"heave": 0.3, "pitch": 1.0}, dt=0.1, min_duration=3.0)
+    assert windows == [(0.0, 3.0)]
+    # relaxing pitch admits the tail run (samples 31..81 -> 3.1..8.1 s)
+    windows = quiescent_windows(
+        {"heave": heave, "pitch": pitch},
+        {"heave": 0.3, "pitch": 10.0}, dt=0.1, min_duration=3.0)
+    assert windows == [(0.0, 3.0), (3.1, 8.1)]
+    import pytest
+    with pytest.raises(ValueError):
+        quiescent_windows({"heave": heave}, {"pitch": 1.0}, 0.1, 3.0)
+    with pytest.raises(ValueError):
+        quiescent_windows({"heave": heave}, {"heave": -1.0}, 0.1, 3.0)
+    with pytest.raises(ValueError):
+        quiescent_windows({"heave": heave, "pitch": pitch[:5]},
+                          {"heave": 0.3, "pitch": 1.0}, 0.1, 3.0)

@@ -93,3 +93,51 @@ def vomiting_incidence(msdv, km=1.0 / 3.0):
     if not np.isfinite(km) or km <= 0:
         raise ValueError("km must be positive")
     return float(min(100.0, km * msdv))
+
+
+def quiescent_windows(channels, thresholds, dt, min_duration):
+    """Find calm windows where every channel stays within its threshold.
+
+    ``channels`` and ``thresholds`` are mappings with the same keys, e.g.
+    ``{"heave": heave_m, "pitch": pitch_deg}`` with thresholds
+    ``{"heave": 0.3, "pitch": 1.0}`` (absolute values, same units as the
+    series). A sample is calm when ``abs(value) <= threshold`` for all
+    channels. Returns a list of ``(start_s, end_s)`` tuples (end
+    exclusive) for maximal calm runs lasting at least ``min_duration``
+    seconds -- the windows a landing, transfer or crane operation would
+    aim for, and the quantity a motion forecast should be scored on
+    when the decision is "go / no-go" rather than RMSE. Run it on a
+    forecast to plan, and on measured motion to audit how often such
+    windows actually occurred. Thresholds are operation-specific; this
+    function deliberately ships no defaults.
+    """
+    if not channels or set(channels) != set(thresholds):
+        raise ValueError("channels and thresholds must have the same keys")
+    if not np.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be positive")
+    if not np.isfinite(min_duration) or min_duration <= 0:
+        raise ValueError("min_duration must be positive")
+    calm = None
+    for name, series in channels.items():
+        s = np.asarray(series, float)
+        limit = thresholds[name]
+        if s.ndim != 1 or s.size == 0 or not np.isfinite(s).all():
+            raise ValueError(f"channel {name!r} must be finite 1-D")
+        if not np.isfinite(limit) or limit < 0:
+            raise ValueError(f"threshold {name!r} must be non-negative")
+        if calm is None:
+            calm = np.abs(s) <= limit
+        elif len(s) != len(calm):
+            raise ValueError("all channels must have equal length")
+        else:
+            calm &= np.abs(s) <= limit
+    min_samples = int(np.ceil(min_duration / dt - 1e-9))
+    windows, start = [], None
+    for i, ok in enumerate(np.append(calm, False)):
+        if ok and start is None:
+            start = i
+        elif not ok and start is not None:
+            if i - start >= min_samples:
+                windows.append((start * dt, i * dt))
+            start = None
+    return windows

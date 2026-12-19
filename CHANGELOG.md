@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `quiescent_windows`: multi-channel calm-window detection (all
+  channels within absolute thresholds for at least a minimum
+  duration) for go/no-go decisions such as landing or transfer;
+  README documents the synthetic one-hour counts (reference sea
+  state: 3 windows >= 5 s totalling 20.6 s; half amplitude 42% of
+  the hour; double amplitude none)
+
 - `VARModel`: joint multi-DOF vector autoregression (ridge, channels
   centred/scaled) with `examples/multi_dof.py`. On the synthetic
   benchmark, whose channels are independent by construction, VAR(32)
