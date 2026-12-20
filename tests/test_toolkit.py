@@ -219,3 +219,36 @@ def test_quiescent_windows():
     with pytest.raises(ValueError):
         quiescent_windows({"heave": heave, "pitch": pitch[:5]},
                           {"heave": 0.3, "pitch": 1.0}, 0.1, 3.0)
+
+
+def test_direct_var_multistep():
+    # Direct per-horizon maps: no error feedback, so at long horizons
+    # they should beat recursing the one-step VAR; at h=1 they tie.
+    from ship_motion import DirectVARModel, VARModel
+    d = synthetic_wave_motion(n=5000, dt=0.1, seed=0)
+    Y = np.column_stack([d["heave"], d["pitch"], d["roll"]])
+    rec = VARModel(order=32).fit(Y[:3000])
+    direct = DirectVARModel(order=32, horizon=50).fit(Y[:3000])
+    assert direct.forecast(Y[:100]).shape == (50, 3)
+    assert direct.forecast(Y[:100], steps=3).shape == (3, 3)
+    err = {1: ([], []), 50: ([], [])}
+    for o in range(3000, 5000 - 50, 5):
+        fr = rec.forecast(Y[o - 32:o], steps=50)
+        fd = direct.forecast(Y[o - 32:o])
+        for h in err:
+            err[h][0].append(Y[o + h - 1, 0] - fr[h - 1, 0])
+            err[h][1].append(Y[o + h - 1, 0] - fd[h - 1, 0])
+    rmse = lambda e: float(np.sqrt(np.mean(np.square(e))))
+    assert rmse(err[1][1]) < 1.05 * rmse(err[1][0])   # tie at 0.1 s
+    assert rmse(err[50][1]) < 0.9 * rmse(err[50][0])  # win at 5 s
+    import pytest
+    with pytest.raises(ValueError):
+        DirectVARModel(order=0)
+    with pytest.raises(ValueError):
+        DirectVARModel(horizon=0)
+    with pytest.raises(RuntimeError):
+        DirectVARModel(order=8, horizon=5).forecast(Y[:100])
+    with pytest.raises(ValueError):
+        direct.forecast(Y[:100], steps=51)  # beyond fitted horizon
+    with pytest.raises(ValueError):
+        DirectVARModel(order=32, horizon=50).fit(Y[:50])  # too short

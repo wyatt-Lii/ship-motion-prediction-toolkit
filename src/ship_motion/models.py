@@ -1,4 +1,4 @@
-"""Baseline predictors: AR, VAR, linear window regression, Kalman, GRU."""
+"""Baseline predictors: AR, VAR, direct VAR, ridge, Kalman, GRU."""
 import numpy as np
 
 
@@ -105,6 +105,73 @@ class VARModel:
             out.append(nxt)
             hist.append(nxt)
         return np.asarray(out)
+
+
+class DirectVARModel:
+    """Direct multi-step VAR: one ridge map per forecast horizon.
+
+    ``VARModel.forecast`` recurses its one-step map, so its own errors
+    feed back as inputs and compound. This model instead fits a
+    separate ridge regression for each horizon ``h = 1..horizon``
+    (history window -> row ``h`` steps ahead, all channels jointly,
+    centred/scaled as in ``VARModel``), trading more parameters for
+    no error feedback. The maps share one design matrix, so fitting
+    costs a single ridge solve with ``horizon * n_channels`` outputs.
+    Expect the gain, if any, at longer horizons; at ``h = 1`` it is
+    the same model as ``VARModel``.
+    """
+
+    def __init__(self, order=16, horizon=10, alpha=1e-3):
+        if order < 1 or horizon < 1 or alpha < 0:
+            raise ValueError("order/horizon must be >= 1 and alpha >= 0")
+        self.order, self.horizon, self.alpha = order, horizon, alpha
+        self.coef_ = None  # (order*d, horizon*d), standardised
+        self.mean_ = None
+        self.scale_ = None
+
+    def fit(self, data):
+        Y = np.asarray(data, dtype=float)
+        if Y.ndim != 2 or Y.shape[1] < 1 \
+                or len(Y) <= self.order + self.horizon - 1:
+            raise ValueError("need a 2-D array (n, channels), "
+                             "n > order + horizon - 1")
+        if not np.isfinite(Y).all():
+            raise ValueError("data must be finite")
+        self.mean_ = Y.mean(axis=0)
+        self.scale_ = Y.std(axis=0)
+        self.scale_[self.scale_ == 0] = 1.0
+        Z = (Y - self.mean_) / self.scale_
+        n_rows = len(Z) - self.order - self.horizon + 1
+        # Features end at row order-1+i; targets are the next horizon rows.
+        X = np.hstack([Z[self.order - k - 1:
+                         self.order - k - 1 + n_rows]
+                       for k in range(self.order)])
+        Yt = np.hstack([Z[self.order + h: self.order + h + n_rows]
+                        for h in range(self.horizon)])
+        A = X.T @ X + self.alpha * np.eye(X.shape[1])
+        self.coef_ = np.linalg.solve(A, X.T @ Yt)
+        return self
+
+    def forecast(self, history, steps=None):
+        """Forecast rows 1..``steps`` ahead; returns (steps, channels).
+
+        ``steps`` defaults to the fitted horizon and may not exceed it:
+        longer leads need a model fitted for them, not extrapolation.
+        """
+        if self.coef_ is None:
+            raise RuntimeError("DirectVARModel is not fitted yet")
+        if steps is None:
+            steps = self.horizon
+        if steps < 1 or steps > self.horizon:
+            raise ValueError("steps must be in 1..horizon")
+        H = np.asarray(history, dtype=float)
+        if H.ndim != 2 or H.shape[1] != len(self.mean_):
+            raise ValueError("history must be (n, channels) as fitted")
+        if len(H) < self.order:
+            raise ValueError("history shorter than order")
+        z = ((H[-self.order:][::-1] - self.mean_) / self.scale_).ravel()
+        out = (z @ self.coef_).reshape(self.horizon, -1)
+        return out[:steps] * self.scale_ + self.mean_
 
 
 class LinearWindowModel:

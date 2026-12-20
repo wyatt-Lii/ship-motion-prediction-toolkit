@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `DirectVARModel`: direct per-horizon multi-step VAR (one ridge map
+  per horizon, shared design matrix, no recursive error feedback).
+  On the synthetic benchmark it ties recursive VAR at short leads
+  (0.1 s heave RMSE 0.0137 both) and wins ~15% at 5 s
+  (0.3138 vs 0.3715 m); README documents the horizon table
+
 - `quiescent_windows`: multi-channel calm-window detection (all
   channels within absolute thresholds for at least a minimum
   duration) for go/no-go decisions such as landing or transfer;

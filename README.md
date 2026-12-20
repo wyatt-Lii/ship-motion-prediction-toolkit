@@ -50,6 +50,7 @@ print(model.forecast(heave[-32:], steps=10))
   synthetic wave motion generator (JONSWAP-like component spread)
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
   `VARModel` (joint multi-DOF vector autoregression, ridge),
+  `DirectVARModel` (direct per-horizon multi-step VAR),
   `LinearWindowModel` (ridge), `KalmanModel` (constant-velocity Kalman
   filter, noise levels estimated from the training series), `SimpleGRU`
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
@@ -155,6 +156,25 @@ heave RMSE by ~24% while AR, blind to pitch, degrades. Lesson: judge
 joint models on measured, coupled MRU data — independent-channel
 synthetics cannot show their value either way.
 
+For multi-step joint forecasts, `DirectVARModel(order, horizon)`
+fits one ridge map per horizon instead of recursing the one-step
+VAR, so forecast errors never feed back as inputs. Heave RMSE on
+the synthetic benchmark (train 3000, test origins every 0.5 s,
+order 32):
+
+| horizon | recursive VAR | direct VAR |
+|---|---|---|
+| 0.1 s | 0.0137 | 0.0137 |
+| 0.5 s | 0.0275 | 0.0273 |
+| 1.0 s | 0.0635 | 0.0625 |
+| 2.0 s | 0.1803 | 0.1776 |
+| 5.0 s | 0.3715 | 0.3138 |
+
+Direct and recursive tie at short leads (at h = 1 they are the same
+model); the direct maps only pull ahead once recursion error
+compounds, ~15% at 5 s here, at the cost of `horizon` times the
+parameters and no forecasts beyond the fitted horizon.
+
 ## Quiescent windows (go / no-go)
 
 Many operations do not need a forecast curve, they need a calm window:
@@ -175,7 +195,7 @@ illustration of the method, not an operability estimate.
 
 ## Roadmap
 
-- Multi-step joint prediction (direct per-horizon VAR / GRU)
+- Multi-step GRU (direct per-horizon VAR done; see above)
 - Vision-conditioned state inputs (wave field / sea-surface image
   features feeding the same forecasting baselines)
 - Physics-informed residuals (Cummins-equation skeleton)
