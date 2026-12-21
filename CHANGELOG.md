@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `ARXModel`: autoregression with an exogenous input channel (wave
+  elevation -> heave), centred/scaled ridge, recursive forecast
+  taking the exogenous window explicitly. Synthetic lagged-response
+  check: one-step heave RMSE AR(32) 0.0319 m -> ARX(16, 16) with
+  true wave input 0.0106 m; ARX fed pure noise 0.0358 m (worse than
+  AR) -- README documents both and the leakage timing caveat
+
 - `DirectVARModel`: direct per-horizon multi-step VAR (one ridge map
   per horizon, shared design matrix, no recursive error feedback).
   On the synthetic benchmark it ties recursive VAR at short leads

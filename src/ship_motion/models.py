@@ -1,4 +1,4 @@
-"""Baseline predictors: AR, VAR, direct VAR, ridge, Kalman, GRU."""
+"""Baseline predictors: AR, VAR, direct VAR, ARX, ridge, Kalman, GRU."""
 import numpy as np
 
 
@@ -172,6 +172,109 @@ class DirectVARModel:
         z = ((H[-self.order:][::-1] - self.mean_) / self.scale_).ravel()
         out = (z @ self.coef_).reshape(self.horizon, -1)
         return out[:steps] * self.scale_ + self.mean_
+
+
+class ARXModel:
+    """ARX: autoregression with an exogenous input channel.
+
+    Predicts ``y_t`` from past ``y`` (``order`` lags) plus the
+    exogenous series ``u`` at lags ``0..exog_order-1`` -- e.g. wave
+    elevation measured upwave (gauge, radar, camera features) driving
+    heave, which responds with a lag, so the current wave sample is
+    legitimately known at prediction time. That timing assumption is
+    the whole model: if ``u_t`` is not actually available when
+    predicting ``y_t``, shift ``u`` first or the score is leakage.
+    A useless exogenous channel is not free either -- it adds
+    parameters and can hurt (see README). ``y`` and each ``u``
+    channel are centred/scaled before the ridge solve, as in
+    ``VARModel``. ``u`` may be 1-D or (n, channels).
+    """
+
+    def __init__(self, order=16, exog_order=16, alpha=1e-3):
+        if order < 1 or exog_order < 1 or alpha < 0:
+            raise ValueError("orders must be >= 1 and alpha >= 0")
+        self.order, self.exog_order, self.alpha = order, exog_order, alpha
+        self.coef_ = None
+        self.y_mean_ = self.y_scale_ = None
+        self.u_mean_ = self.u_scale_ = None
+
+    def _design(self, zy, zu):
+        """Rows for targets zy[start:], start = max(order, exog_order-1)."""
+        start = max(self.order, self.exog_order - 1)
+        cols = [zy[start - k - 1: len(zy) - k - 1].reshape(-1, 1)
+                for k in range(self.order)]
+        cols += [zu[start - k: len(zu) - k] for k in range(self.exog_order)]
+        return np.hstack(cols), zy[start:], start
+
+    def fit(self, series, exog):
+        y = np.asarray(series, dtype=float)
+        U = np.asarray(exog, dtype=float)
+        if U.ndim == 1:
+            U = U.reshape(-1, 1)
+        if y.ndim != 1 or U.ndim != 2 or len(U) != len(y):
+            raise ValueError("need series (n,) and exog (n,) or (n, channels)")
+        if len(y) <= max(self.order, self.exog_order - 1):
+            raise ValueError("series too short for the given orders")
+        if not (np.isfinite(y).all() and np.isfinite(U).all()):
+            raise ValueError("data must be finite")
+        self.y_mean_, self.y_scale_ = y.mean(), y.std() or 1.0
+        self.u_mean_ = U.mean(axis=0)
+        self.u_scale_ = U.std(axis=0)
+        self.u_scale_[self.u_scale_ == 0] = 1.0
+        zy = (y - self.y_mean_) / self.y_scale_
+        zu = (U - self.u_mean_) / self.u_scale_
+        X, t, _ = self._design(zy, zu)
+        A = X.T @ X + self.alpha * np.eye(X.shape[1])
+        self.coef_ = np.linalg.solve(A, X.T @ t)
+        return self
+
+    def predict_one(self, history, exog_history):
+        """Predict y at the time of the last ``exog_history`` row.
+
+        ``history`` holds y strictly before that time; ``exog_history``
+        holds u up to and including that time.
+        """
+        if self.coef_ is None:
+            raise RuntimeError("ARXModel is not fitted yet")
+        h = np.asarray(history, dtype=float)
+        U = np.asarray(exog_history, dtype=float)
+        if U.ndim == 1:
+            U = U.reshape(-1, 1)
+        if h.ndim != 1 or len(h) < self.order:
+            raise ValueError("history must be 1-D, at least order long")
+        if U.ndim != 2 or U.shape[1] != len(self.u_mean_) \
+                or len(U) < self.exog_order:
+            raise ValueError("exog_history must be (n, channels) as fitted, "
+                             "at least exog_order long")
+        zy = (h[-self.order:][::-1] - self.y_mean_) / self.y_scale_
+        zu = ((U[-self.exog_order:][::-1] - self.u_mean_)
+              / self.u_scale_).ravel()
+        return float(np.concatenate([zy, zu]) @ self.coef_
+                     * self.y_scale_ + self.y_mean_)
+
+    def forecast(self, history, exog_history, exog_future):
+        """Recursive forecast; ``exog_future`` rows are u at each step.
+
+        Unlike a pure AR forecast this needs the exogenous input over
+        the forecast window (measured, forecast, or scenario) -- there
+        is no honest way around supplying it.
+        """
+        Uf = np.asarray(exog_future, dtype=float)
+        if Uf.ndim == 1:
+            Uf = Uf.reshape(-1, 1)
+        if Uf.ndim != 2 or len(Uf) < 1:
+            raise ValueError("exog_future must be (steps, channels)")
+        hist = list(np.asarray(history, dtype=float))
+        U = np.asarray(exog_history, dtype=float)
+        if U.ndim == 1:
+            U = U.reshape(-1, 1)
+        out = []
+        for row in Uf:
+            U = np.vstack([U, row])
+            nxt = self.predict_one(hist, U)
+            out.append(nxt)
+            hist.append(nxt)
+        return np.asarray(out)
 
 
 class LinearWindowModel:

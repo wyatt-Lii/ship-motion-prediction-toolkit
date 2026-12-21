@@ -51,6 +51,8 @@ print(model.forecast(heave[-32:], steps=10))
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
   `VARModel` (joint multi-DOF vector autoregression, ridge),
   `DirectVARModel` (direct per-horizon multi-step VAR),
+  `ARXModel` (autoregression with an exogenous input, e.g. wave
+  elevation driving heave),
   `LinearWindowModel` (ridge), `KalmanModel` (constant-velocity Kalman
   filter, noise levels estimated from the training series), `SimpleGRU`
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
@@ -175,6 +177,25 @@ model); the direct maps only pull ahead once recursion error
 compounds, ~15% at 5 s here, at the cost of `horizon` times the
 parameters and no forecasts beyond the fitted horizon.
 
+## Exogenous input (ARX): wave in, motion out
+
+`ARXModel(order, exog_order)` predicts `y_t` from past `y` plus an
+exogenous series `u` at lags `0..exog_order-1` -- wave elevation from
+an upwave gauge, radar or camera features driving heave, which
+responds with a lag, so the current wave sample is known at
+prediction time. That timing is the whole model: if `u_t` is not
+really available when predicting `y_t`, shift `u` first or the score
+is leakage. Multi-step `forecast` likewise needs `u` over the
+forecast window supplied.
+
+Synthetic check (heave = 0.7*eta delayed 0.5 s + 0.3*eta delayed
+1.5 s + 0.01 m noise, train 4000, test 2000, seed 1), one-step
+heave RMSE: AR(32) 0.0319 m, ARX(16, 16) with the true wave input
+0.0106 m (near the noise floor), ARX fed pure noise instead
+0.0358 m -- worse than AR. An exogenous channel only pays if it
+really drives the motion; this is the linear skeleton of the
+vision-conditioned route in the roadmap.
+
 ## Quiescent windows (go / no-go)
 
 Many operations do not need a forecast curve, they need a calm window:
@@ -197,7 +218,8 @@ illustration of the method, not an operability estimate.
 
 - Multi-step GRU (direct per-horizon VAR done; see above)
 - Vision-conditioned state inputs (wave field / sea-surface image
-  features feeding the same forecasting baselines)
+  features feeding the same forecasting baselines; linear ARX
+  version done, see above)
 - Physics-informed residuals (Cummins-equation skeleton)
 - Real-data loaders (AIS / motion-reference-unit logs)
 

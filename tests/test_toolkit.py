@@ -252,3 +252,40 @@ def test_direct_var_multistep():
         direct.forecast(Y[:100], steps=51)  # beyond fitted horizon
     with pytest.raises(ValueError):
         DirectVARModel(order=32, horizon=50).fit(Y[:50])  # too short
+
+
+def test_arx_exogenous_input():
+    # Heave responding to wave elevation with a lag: knowing the wave
+    # (upwave gauge / camera) should cut one-step RMSE hard, while a
+    # useless exogenous channel must not magically help.
+    from ship_motion import ARModel, ARXModel
+    d = synthetic_wave_motion(n=6000, dt=0.1, seed=1)
+    eta = d["heave"] * 3.0
+    rng = np.random.default_rng(0)
+    y = np.zeros_like(eta)
+    y[15:] = 0.7 * eta[10:-5] + 0.3 * eta[:-15]
+    y = y + rng.normal(0, 0.01, len(y))
+    idx = np.arange(4000, 6000)
+    ar = ARModel(order=32).fit(y[:4000])
+    rmse_ar = float(np.sqrt(np.mean(
+        (y[idx] - [ar.predict_one(y[i - 32:i]) for i in idx]) ** 2)))
+    arx = ARXModel(order=16, exog_order=16).fit(y[:4000], eta[:4000])
+    rmse_arx = float(np.sqrt(np.mean(
+        (y[idx] - [arx.predict_one(y[i - 16:i], eta[i - 15:i + 1])
+                   for i in idx]) ** 2)))
+    assert rmse_arx < 0.5 * rmse_ar
+    noise = rng.normal(0, 1, len(y))
+    arx_n = ARXModel(order=16, exog_order=16).fit(y[:4000], noise[:4000])
+    rmse_noise = float(np.sqrt(np.mean(
+        (y[idx] - [arx_n.predict_one(y[i - 16:i], noise[i - 15:i + 1])
+                   for i in idx]) ** 2)))
+    assert rmse_noise > rmse_arx
+    fc = arx.forecast(y[3984:4000], eta[3984:4000], eta[4000:4010])
+    assert fc.shape == (10,)
+    import pytest
+    with pytest.raises(ValueError):
+        ARXModel(order=0)
+    with pytest.raises(RuntimeError):
+        ARXModel().predict_one(y[:16], eta[:16])
+    with pytest.raises(ValueError):
+        ARXModel(order=16, exog_order=16).fit(y[:100], eta[:50])
