@@ -289,3 +289,29 @@ def test_arx_exogenous_input():
         ARXModel().predict_one(y[:16], eta[:16])
     with pytest.raises(ValueError):
         ARXModel(order=16, exog_order=16).fit(y[:100], eta[:50])
+
+
+def test_load_csv_channels():
+    # Multi-channel MRU-style log: named selection in requested order,
+    # ready to stack for VAR; bad time / missing column must fail loud.
+    import os, tempfile
+    from ship_motion import load_csv_channels
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("time,heave,pitch,roll\n0.0,0.1,1.0,2.0\n"
+                    "0.1,0.2,1.1,2.1\n\n0.2,0.3,0.9,1.9\n")
+        ch = load_csv_channels(path, columns=["heave", "pitch", "roll"])
+        assert list(ch) == ["heave", "pitch", "roll"]
+        assert np.allclose(ch["heave"], [0.1, 0.2, 0.3])
+        assert np.column_stack(list(ch.values())).shape == (3, 3)
+        assert list(load_csv_channels(path)) == ["time", "heave", "pitch", "roll"]
+        import pytest
+        with pytest.raises(ValueError):
+            load_csv_channels(path, columns=["yaw"])
+        with open(path, "w") as f:
+            f.write("time,heave\n0.1,0.1\n0.1,0.2\n")
+        with pytest.raises(ValueError):
+            load_csv_channels(path)
+    finally:
+        os.unlink(path)

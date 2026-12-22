@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `load_csv_channels`: load a headed multi-channel CSV (e.g. an MRU
+  log) as a name-to-array dict in requested order, ready to stack for
+  `VARModel` / `quiescent_windows`; missing/duplicate columns and bad
+  cells raise with column/row, and a loaded `time` column must be
+  strictly increasing
+
 - `ARXModel`: autoregression with an exogenous input channel (wave
   elevation -> heave), centred/scaled ridge, recursive forecast
   taking the exogenous window explicitly. Synthetic lagged-response

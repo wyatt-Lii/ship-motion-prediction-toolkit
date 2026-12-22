@@ -36,6 +36,48 @@ def load_csv_series(path, column=0, skip_header=True):
     return np.asarray(vals, dtype=float)
 
 
+def load_csv_channels(path, columns=None):
+    """Load several named channels from a headed CSV (e.g. an MRU log).
+
+    Returns a dict mapping column name to 1-D float array, in the
+    requested order -- ready to stack for ``VARModel`` or pass to
+    ``quiescent_windows``.  ``columns=None`` loads every header column.
+    Blank lines are skipped; a missing/duplicate column or a
+    non-numeric cell raises ``ValueError`` naming the column/row.
+    If a ``time`` column is loaded it must be strictly increasing,
+    which catches shuffled or duplicated log segments early.
+    """
+    with open(path, newline="") as f:
+        rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
+    if not rows:
+        raise ValueError("CSV file is empty")
+    header = [c.strip() for c in rows[0]]
+    if len(set(header)) != len(header):
+        raise ValueError(f"duplicate column names in header {header}")
+    names = list(header) if columns is None else list(columns)
+    if not names:
+        raise ValueError("columns must not be empty")
+    missing = [c for c in names if c not in header]
+    if missing:
+        raise ValueError(f"columns {missing} not in header {header}")
+    idx = [header.index(c) for c in names]
+    cols = {c: [] for c in names}
+    for i, r in enumerate(rows[1:], start=1):
+        for c, j in zip(names, idx):
+            try:
+                cols[c].append(float(r[j]))
+            except (ValueError, IndexError) as exc:
+                raise ValueError(
+                    f"bad numeric value in column {c!r} at data row {i}: {r!r}"
+                ) from exc
+    if not rows[1:]:
+        raise ValueError("no numeric data rows found")
+    out = {c: np.asarray(v, dtype=float) for c, v in cols.items()}
+    if "time" in out and len(out["time"]) > 1 and np.any(np.diff(out["time"]) <= 0):
+        raise ValueError("time column is not strictly increasing")
+    return out
+
+
 def make_windows(series, window=32, horizon=1):
     """Sliding-window supervised dataset.
 
