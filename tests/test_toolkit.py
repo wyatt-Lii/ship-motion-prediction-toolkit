@@ -315,3 +315,38 @@ def test_load_csv_channels():
             load_csv_channels(path)
     finally:
         os.unlink(path)
+
+
+def test_load_ais_track():
+    # AIS export: ISO timestamps out of order, a duplicate fix, and a
+    # second vessel that must be selected explicitly, never mixed in.
+    import os, tempfile
+    from ship_motion import load_ais_track
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("MMSI,Timestamp,Latitude,Longitude,SOG,COG\n"
+                    "111,2026-12-23T00:01:00Z,20.01,110.02,8.0,90.0\n"
+                    "111,2026-12-23T00:00:00Z,20.00,110.00,7.5,88.0\n"
+                    "111,2026-12-23T00:01:00Z,20.99,110.99,8.0,90.0\n"
+                    "222,2026-12-23T00:00:30Z,21.00,111.00,5.0,10.0\n")
+        import pytest
+        with pytest.raises(ValueError):
+            load_ais_track(path)
+        tr = load_ais_track(path, mmsi=111)
+        assert list(tr) == ["time", "lat", "lon", "sog", "cog"]
+        assert np.allclose(tr["time"], [0.0, 60.0])
+        assert np.allclose(tr["lat"], [20.00, 20.01])
+        with pytest.raises(ValueError):
+            load_ais_track(path, mmsi=999)
+        with open(path, "w") as f:
+            f.write("time,lat,lon\n1700000060,20.1,110.1\n"
+                     "1700000000,20.0,110.0\n")
+        tr = load_ais_track(path)
+        assert np.allclose(tr["time"], [0.0, 60.0])
+        with open(path, "w") as f:
+            f.write("time,lat,lon\n0,95.0,110.0\n")
+        with pytest.raises(ValueError):
+            load_ais_track(path)
+    finally:
+        os.unlink(path)

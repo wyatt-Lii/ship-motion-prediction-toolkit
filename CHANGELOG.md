@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `load_ais_track`: load one vessel's AIS track from a headed CSV
+  (alias-matched columns, epoch or ISO 8601 timestamps read as UTC,
+  rows sorted with duplicate fixes dropped, lat/lon and sog/cog
+  range-checked); a multi-vessel file raises unless `mmsi=` selects
+  one track, so vessels are never silently mixed. Sampling stays
+  irregular -- resample before fixed-step models
+
 - `load_csv_channels`: load a headed multi-channel CSV (e.g. an MRU
   log) as a name-to-array dict in requested order, ready to stack for
   `VARModel` / `quiescent_windows`; missing/duplicate columns and bad

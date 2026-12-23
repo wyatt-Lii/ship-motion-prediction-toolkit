@@ -1,5 +1,7 @@
 """Data loading, sliding windows and synthetic wave-driven motion."""
 import csv
+from datetime import datetime, timezone
+
 import numpy as np
 
 
@@ -75,6 +77,100 @@ def load_csv_channels(path, columns=None):
     out = {c: np.asarray(v, dtype=float) for c, v in cols.items()}
     if "time" in out and len(out["time"]) > 1 and np.any(np.diff(out["time"]) <= 0):
         raise ValueError("time column is not strictly increasing")
+    return out
+
+
+_AIS_ALIASES = {
+    "time": ("timestamp", "time", "datetime", "date_time"),
+    "lat": ("lat", "latitude"),
+    "lon": ("lon", "lng", "longitude"),
+    "sog": ("sog", "speed_over_ground"),
+    "cog": ("cog", "course_over_ground"),
+    "heading": ("heading", "hdg"),
+    "mmsi": ("mmsi",),
+}
+
+
+def _ais_time(value, row):
+    text = value.strip()
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"bad timestamp at data row {row}: {value!r}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+def load_ais_track(path, mmsi=None):
+    """Load one vessel's AIS track from a headed CSV export.
+
+    Column names are matched case-insensitively through common aliases
+    (``timestamp``/``time``, ``lat``/``latitude``, ``lon``/``longitude``,
+    optional ``sog``/``cog``/``heading``/``mmsi``). Timestamps may be
+    epoch seconds or ISO 8601 (naive values are read as UTC, as AIS is
+    UTC). Rows are sorted by time and duplicate timestamps dropped
+    (first kept), because AIS feeds arrive irregularly and out of
+    order. If the file holds several vessels, pass ``mmsi`` to select
+    one -- mixing tracks silently would corrupt any forecast target.
+
+    Returns a dict with ``time`` (seconds since the first fix),
+    ``lat``/``lon`` (degrees) and whichever of ``sog`` (knots),
+    ``cog``/``heading`` (degrees) were present. Note the sampling is
+    irregular: resample before feeding fixed-step models such as
+    ``VARModel``.
+    """
+    with open(path, newline="") as f:
+        rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
+    if len(rows) < 2:
+        raise ValueError("AIS CSV needs a header and at least one data row")
+    header = [c.strip().lower() for c in rows[0]]
+    col = {}
+    for name, aliases in _AIS_ALIASES.items():
+        col[name] = next((header.index(a) for a in aliases if a in header), None)
+    missing = [n for n in ("time", "lat", "lon") if col[n] is None]
+    if missing:
+        raise ValueError(f"AIS columns {missing} not in header {header}")
+    records = []
+    vessels = set()
+    for i, r in enumerate(rows[1:], start=1):
+        try:
+            vessel = r[col["mmsi"]].strip() if col["mmsi"] is not None else None
+            rec = {"time": _ais_time(r[col["time"]], i),
+                   "lat": float(r[col["lat"]]), "lon": float(r[col["lon"]])}
+            for name in ("sog", "cog", "heading"):
+                if col[name] is not None:
+                    rec[name] = float(r[col[name]])
+        except (ValueError, IndexError) as exc:
+            if isinstance(exc, ValueError) and "timestamp" in str(exc):
+                raise
+            raise ValueError(f"bad AIS value at data row {i}: {r!r}") from exc
+        if not -90.0 <= rec["lat"] <= 90.0 or not -180.0 <= rec["lon"] <= 180.0:
+            raise ValueError(f"lat/lon out of range at data row {i}: {r!r}")
+        if rec.get("sog", 0.0) < 0 or not 0.0 <= rec.get("cog", 0.0) < 360.0:
+            raise ValueError(f"sog/cog out of range at data row {i}: {r!r}")
+        if vessel is not None:
+            vessels.add(vessel)
+        if mmsi is None or vessel == str(mmsi):
+            records.append(rec)
+    if mmsi is None and len(vessels) > 1:
+        raise ValueError(
+            f"AIS file holds {len(vessels)} vessels {sorted(vessels)}; "
+            "pass mmsi= to select one track")
+    if not records:
+        raise ValueError(f"no AIS rows for mmsi={mmsi!r}")
+    records.sort(key=lambda rec: rec["time"])
+    deduped = [records[0]]
+    for rec in records[1:]:
+        if rec["time"] > deduped[-1]["time"]:
+            deduped.append(rec)
+    out = {name: np.asarray([rec[name] for rec in deduped], dtype=float)
+           for name in deduped[0]}
+    out["time"] = out["time"] - out["time"][0]
     return out
 
 

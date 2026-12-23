@@ -48,7 +48,10 @@ print(model.forecast(heave[-32:], steps=10))
 
 - `ship_motion.data` — CSV loading (`load_csv_series` for one column,
   `load_csv_channels` for a headed multi-channel MRU log, returned as a
-  name-to-array dict with a strictly-increasing `time` check),
+  name-to-array dict with a strictly-increasing `time` check;
+  `load_ais_track` for one vessel's AIS CSV -- alias-matched columns,
+  ISO/epoch timestamps sorted and de-duplicated, multi-vessel files
+  must select an `mmsi` explicitly),
   sliding-window datasets,
   synthetic wave motion generator (JONSWAP-like component spread)
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
@@ -224,8 +227,8 @@ illustration of the method, not an operability estimate.
   features feeding the same forecasting baselines; linear ARX
   version done, see above)
 - Physics-informed residuals (Cummins-equation skeleton)
-- Real-data loaders (multi-channel MRU CSV done via
-  `load_csv_channels`; AIS still open)
+- Real-data loaders (multi-channel MRU CSV via `load_csv_channels`
+  and single-vessel AIS tracks via `load_ais_track` done)
 
 ## Related projects
 

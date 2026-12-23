@@ -1,5 +1,6 @@
 """Ship motion prediction baseline toolkit."""
 from .data import (make_windows, load_csv_series, load_csv_channels,
+                   load_ais_track,
                    synthetic_wave_motion)
 from .models import (ARModel, VARModel, DirectVARModel, ARXModel,
                      LinearWindowModel, KalmanModel, SimpleGRU)
@@ -9,6 +10,7 @@ from .metrics import (rmse, mae, correlation, evaluate,
                       quiescent_windows)
 
 __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
+           "load_ais_track",
            "synthetic_wave_motion",
            "ARModel", "VARModel", "DirectVARModel", "ARXModel",
            "LinearWindowModel", "KalmanModel",
