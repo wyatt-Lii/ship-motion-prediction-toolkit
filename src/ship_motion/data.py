@@ -1,5 +1,6 @@
 """Data loading, sliding windows and synthetic wave-driven motion."""
 import csv
+import math
 from datetime import datetime, timezone
 
 import numpy as np
@@ -106,6 +107,17 @@ def _ais_time(value, row):
     return parsed.timestamp()
 
 
+def _ais_mmsi(value):
+    """Normalise an MMSI for matching: spreadsheet exports often render
+    it as ``111111111.0`` or strip/keep leading zeros inconsistently."""
+    text = str(value).strip()
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    return str(int(number)) if number.is_integer() else text
+
+
 def load_ais_track(path, mmsi=None):
     """Load one vessel's AIS track from a headed CSV export.
 
@@ -120,11 +132,13 @@ def load_ais_track(path, mmsi=None):
 
     Returns a dict with ``time`` (seconds since the first fix),
     ``lat``/``lon`` (degrees) and whichever of ``sog`` (knots),
-    ``cog``/``heading`` (degrees) were present. Note the sampling is
+    ``cog``/``heading`` (degrees) were present. The AIS "not
+    available" sentinels ``cog=360`` and ``heading=511`` become NaN
+    rather than raising. Note the sampling is
     irregular: resample before feeding fixed-step models such as
     ``VARModel``.
     """
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
     if len(rows) < 2:
         raise ValueError("AIS CSV needs a header and at least one data row")
@@ -137,9 +151,21 @@ def load_ais_track(path, mmsi=None):
         raise ValueError(f"AIS columns {missing} not in header {header}")
     records = []
     vessels = set()
+    wanted = _ais_mmsi(mmsi) if mmsi is not None else None
     for i, r in enumerate(rows[1:], start=1):
+        vessel = None
+        if col["mmsi"] is not None:
+            try:
+                vessel = _ais_mmsi(r[col["mmsi"]])
+            except IndexError:
+                vessel = None
+            if vessel:
+                vessels.add(vessel)
+        # Skip other vessels before parsing, so their bad rows cannot
+        # block loading the track that was asked for.
+        if wanted is not None and vessel != wanted:
+            continue
         try:
-            vessel = r[col["mmsi"]].strip() if col["mmsi"] is not None else None
             rec = {"time": _ais_time(r[col["time"]], i),
                    "lat": float(r[col["lat"]]), "lon": float(r[col["lon"]])}
             for name in ("sog", "cog", "heading"):
@@ -149,14 +175,19 @@ def load_ais_track(path, mmsi=None):
             if isinstance(exc, ValueError) and "timestamp" in str(exc):
                 raise
             raise ValueError(f"bad AIS value at data row {i}: {r!r}") from exc
+        if not all(math.isfinite(rec[n]) for n in ("time", "lat", "lon")):
+            raise ValueError(f"non-finite AIS value at data row {i}: {r!r}")
         if not -90.0 <= rec["lat"] <= 90.0 or not -180.0 <= rec["lon"] <= 180.0:
             raise ValueError(f"lat/lon out of range at data row {i}: {r!r}")
-        if rec.get("sog", 0.0) < 0 or not 0.0 <= rec.get("cog", 0.0) < 360.0:
-            raise ValueError(f"sog/cog out of range at data row {i}: {r!r}")
-        if vessel is not None:
-            vessels.add(vessel)
-        if mmsi is None or vessel == str(mmsi):
-            records.append(rec)
+        if "sog" in rec and not (math.isfinite(rec["sog"]) and rec["sog"] >= 0):
+            raise ValueError(f"sog out of range at data row {i}: {r!r}")
+        for name, sentinel in (("cog", 360.0), ("heading", 511.0)):
+            if name in rec:
+                if rec[name] == sentinel:
+                    rec[name] = float("nan")  # AIS "not available"
+                elif not 0.0 <= rec[name] < 360.0:
+                    raise ValueError(f"{name} out of range at data row {i}: {r!r}")
+        records.append(rec)
     if mmsi is None and len(vessels) > 1:
         raise ValueError(
             f"AIS file holds {len(vessels)} vessels {sorted(vessels)}; "

@@ -348,5 +348,27 @@ def test_load_ais_track():
             f.write("time,lat,lon\n0,95.0,110.0\n")
         with pytest.raises(ValueError):
             load_ais_track(path)
+        # Gemini review 2026-12-23: BOM header, other vessel's bad row,
+        # spreadsheet-mangled MMSI, AIS sentinels, non-finite values.
+        with open(path, "wb") as f:
+            f.write(b"\xef\xbb\xbftime,lat,lon\n0,20.0,110.0\n")
+        assert load_ais_track(path)["lat"][0] == 20.0
+        with open(path, "w") as f:
+            f.write("mmsi,time,lat,lon\n111111111.0,0,20.0,110.0\n"
+                    "222,0,91.0,110.0\n")
+        tr = load_ais_track(path, mmsi=111111111)
+        assert len(tr["time"]) == 1
+        with open(path, "w") as f:
+            f.write("time,lat,lon,sog,cog,heading\n"
+                    "0,20.0,110.0,8.0,360,511\n")
+        tr = load_ais_track(path)
+        assert np.isnan(tr["cog"][0]) and np.isnan(tr["heading"][0])
+        for bad in ("time,lat,lon,sog\n0,20.0,110.0,nan\n",
+                    "time,lat,lon,heading\n0,20.0,110.0,-10\n",
+                    "time,lat,lon\nnan,20.0,110.0\n"):
+            with open(path, "w") as f:
+                f.write(bad)
+            with pytest.raises(ValueError):
+                load_ais_track(path)
     finally:
         os.unlink(path)

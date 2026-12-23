@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `load_ais_track` hardening after a Gemini review (each finding
+  reproduced before fixing): UTF-8 BOM headers accepted, other
+  vessels' bad rows no longer block a selected track, spreadsheet-
+  mangled MMSI (`111111111.0`, leading zeros) matches, AIS
+  "not available" sentinels `cog=360`/`heading=511` become NaN,
+  heading range-checked, non-finite time/sog rejected
+
 - `load_ais_track`: load one vessel's AIS track from a headed CSV
   (alias-matched columns, epoch or ISO 8601 timestamps read as UTC,
   rows sorted with duplicate fixes dropped, lat/lon and sog/cog
