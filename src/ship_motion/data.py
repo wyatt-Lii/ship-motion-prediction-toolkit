@@ -135,8 +135,8 @@ def load_ais_track(path, mmsi=None):
     ``cog``/``heading`` (degrees) were present. The AIS "not
     available" sentinels ``cog=360`` and ``heading=511`` become NaN
     rather than raising. Note the sampling is
-    irregular: resample before feeding fixed-step models such as
-    ``VARModel``.
+    irregular: resample with ``resample_irregular`` before feeding
+    fixed-step models such as ``VARModel``.
     """
     with open(path, newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.reader(f) if r and any(c.strip() for c in r)]
@@ -203,6 +203,52 @@ def load_ais_track(path, mmsi=None):
            for name in deduped[0]}
     out["time"] = out["time"] - out["time"][0]
     return out
+
+
+def resample_irregular(time, values, dt, max_gap=None):
+    """Resample irregularly sampled data onto a fixed-step grid.
+
+    AIS fixes and dropped MRU frames arrive at uneven intervals, but
+    the forecasting baselines here assume a fixed step.  This linearly
+    interpolates ``values`` (1-D, or 2-D ``(n, channels)``) onto
+    ``time[0], time[0] + dt, ...`` up to the last sample, returning
+    ``(grid_time, resampled)`` with the same dimensionality as the
+    input.
+
+    Interpolation across a long silence invents motion that was never
+    observed, so pass ``max_gap`` (seconds): grid points whose
+    bracketing samples are farther apart than that become NaN instead
+    of a straight line across the gap (points landing exactly on a
+    sample are kept).  ``max_gap=None`` interpolates across any gap.
+    NaN samples (e.g. AIS ``cog``/``heading`` sentinels from
+    ``load_ais_track``) poison the grid points next to them rather
+    than being silently filled.  Angular channels that wrap through
+    360/0 must be unwrapped (``np.unwrap``) first -- linear
+    interpolation would otherwise swing through 180 degrees.
+    """
+    t = np.asarray(time, dtype=float)
+    v = np.asarray(values, dtype=float)
+    if t.ndim != 1 or len(t) < 2:
+        raise ValueError("time must be 1-D with at least 2 samples")
+    if not np.all(np.isfinite(t)) or np.any(np.diff(t) <= 0):
+        raise ValueError("time must be finite and strictly increasing")
+    if v.ndim not in (1, 2) or len(v) != len(t):
+        raise ValueError("values must be 1-D or (n, channels) matching time")
+    if not np.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be > 0")
+    if max_gap is not None and (not np.isfinite(max_gap) or max_gap <= 0):
+        raise ValueError("max_gap must be > 0 or None")
+    n_grid = int(np.floor((t[-1] - t[0]) / dt + 1e-9)) + 1
+    grid = t[0] + dt * np.arange(n_grid)
+    cols = v[:, None] if v.ndim == 1 else v
+    out = np.column_stack([np.interp(grid, t, cols[:, j])
+                           for j in range(cols.shape[1])])
+    if max_gap is not None:
+        idx = np.clip(np.searchsorted(t, grid), 1, len(t) - 1)
+        gap = t[idx] - t[idx - 1]
+        exact = (grid == t[idx - 1]) | (grid == t[idx])
+        out[(gap > max_gap) & ~exact] = np.nan
+    return grid, (out[:, 0] if v.ndim == 1 else out)
 
 
 def make_windows(series, window=32, horizon=1):

@@ -372,3 +372,31 @@ def test_load_ais_track():
                 load_ais_track(path)
     finally:
         os.unlink(path)
+
+
+def test_resample_irregular():
+    # Irregular samples -> fixed grid; a long silence must become NaN
+    # with max_gap, not an invented straight line across the gap.
+    from ship_motion import resample_irregular
+    grid, v = resample_irregular([0.0, 2.0, 3.0], [0.0, 2.0, 3.0], dt=1.0)
+    assert np.allclose(grid, [0, 1, 2, 3]) and np.allclose(v, [0, 1, 2, 3])
+    grid, v = resample_irregular([0.0, 1.0, 10.0, 11.0],
+                                 [0.0, 1.0, 10.0, 11.0], dt=1.0, max_gap=2.0)
+    assert v[0] == 0.0 and v[1] == 1.0 and v[-2] == 10.0 and v[-1] == 11.0
+    assert np.all(np.isnan(v[2:-2]))
+    # 2-D channels keep their shape; NaN samples are not silently filled.
+    grid, v = resample_irregular([0.0, 1.0, 2.0],
+                                 [[0.0, np.nan], [1.0, 10.0], [2.0, 20.0]],
+                                 dt=0.5)
+    assert v.shape == (5, 2) and np.allclose(v[:, 0], [0, 0.5, 1, 1.5, 2])
+    assert np.isnan(v[1, 1])
+    import pytest
+    for bad_time, bad_values, bad_dt in (
+            ([0.0, 0.0], [1.0, 2.0], 1.0),      # not increasing
+            ([0.0, 1.0], [1.0], 1.0),           # length mismatch
+            ([0.0, 1.0], [1.0, 2.0], 0.0),      # dt
+            ([0.0], [1.0], 1.0)):               # too few samples
+        with pytest.raises(ValueError):
+            resample_irregular(bad_time, bad_values, dt=bad_dt)
+    with pytest.raises(ValueError):
+        resample_irregular([0.0, 1.0], [1.0, 2.0], dt=1.0, max_gap=-1.0)

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `resample_irregular`: linearly resample irregularly sampled data
+  (AIS fixes, dropped MRU frames) onto a fixed-step grid for the
+  fixed-step baselines; `max_gap` turns grid points inside a long
+  silence into NaN instead of an invented straight line, NaN samples
+  are not silently filled, and angular channels must be unwrapped
+  first. On synthetic heave subsampled to ~0.5 s irregular intervals
+  plus a 20 s dropout, resampling to 0.1 s gives RMSE 0.020 m where
+  observed (93.1% of the grid); interpolating across the dropout
+  instead scores RMSE 1.11 m there, worse than the heave std 0.70 m
+
 - `load_ais_track` hardening after a Gemini review (each finding
   reproduced before fixing): UTF-8 BOM headers accepted, other
   vessels' bad rows no longer block a selected track, spreadsheet-

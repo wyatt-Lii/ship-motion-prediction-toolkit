@@ -51,7 +51,9 @@ print(model.forecast(heave[-32:], steps=10))
   name-to-array dict with a strictly-increasing `time` check;
   `load_ais_track` for one vessel's AIS CSV -- alias-matched columns,
   ISO/epoch timestamps sorted and de-duplicated, multi-vessel files
-  must select an `mmsi` explicitly),
+  must select an `mmsi` explicitly; `resample_irregular` puts such
+  irregular samples on a fixed-step grid, with `max_gap` leaving
+  long silences as NaN instead of interpolating across them),
   sliding-window datasets,
   synthetic wave motion generator (JONSWAP-like component spread)
 - `ship_motion.models` — `ARModel` (least-squares autoregression),
@@ -219,6 +221,22 @@ roll 3 deg, minimum 5 s): the reference sea state gives only
 none. Joint limits are far stricter than any single channel -- and
 the synthetic channels are independent, so treat the counts as an
 illustration of the method, not an operability estimate.
+
+## Irregular sampling (AIS / dropped frames)
+
+Real feeds do not arrive on the model's fixed step: AIS fixes are
+irregular and MRU logs drop frames. `resample_irregular(time, values,
+dt, max_gap=...)` linearly interpolates onto a fixed grid, but grid
+points inside a silence longer than `max_gap` become NaN rather than
+a straight line inventing unobserved motion (unwrap angular channels
+such as COG first, or interpolation swings through 180 degrees).
+Measured on synthetic heave subsampled to ~0.5 s irregular intervals
+with one 20 s dropout, resampling back to 0.1 s gives RMSE 0.020 m
+where observed, covering 93.1% of the grid -- resampling error alone
+is already larger than the AR(32) one-step RMSE above. Interpolating
+across the dropout instead scores RMSE 1.11 m inside it, worse than
+predicting the mean (heave std 0.70 m). Split training windows at
+NaN gaps; do not train through them.
 
 ## Roadmap
 
