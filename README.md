@@ -29,7 +29,11 @@ Requires Python 3.10+ (CI-tested on 3.10–3.12); sole dependency NumPy.
 On the bundled synthetic benchmark (seed 0, 0.1 s-ahead heave),
 AR(32) reaches RMSE 0.0133 m, MAE 0.0106 m, correlation 0.9999;
 the constant-velocity Kalman baseline reaches RMSE 0.0209 m,
-MAE 0.0168 m, correlation 0.9998.
+MAE 0.0168 m, correlation 0.9998. The floor both must beat,
+persistence (`NaiveModel`, next = last value), is RMSE 0.0665 m;
+seasonal naive at the 8 s peak period (80 samples) is far worse
+(RMSE 0.84 m) -- broadband wave motion is not strictly periodic,
+so repeating one cycle ago is no baseline at all here.
 
 ## Quickstart
 
@@ -56,7 +60,8 @@ print(model.forecast(heave[-32:], steps=10))
   long silences as NaN instead of interpolating across them),
   sliding-window datasets,
   synthetic wave motion generator (JONSWAP-like component spread)
-- `ship_motion.models` — `ARModel` (least-squares autoregression),
+- `ship_motion.models` — `NaiveModel` (persistence / seasonal-naive
+  floor every model should beat), `ARModel` (least-squares autoregression),
   `VARModel` (joint multi-DOF vector autoregression, ridge),
   `DirectVARModel` (direct per-horizon multi-step VAR),
   `ARXModel` (autoregression with an exogenous input, e.g. wave

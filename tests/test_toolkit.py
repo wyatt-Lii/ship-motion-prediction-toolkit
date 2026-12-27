@@ -1,5 +1,5 @@
 import numpy as np
-from ship_motion import (make_windows, synthetic_wave_motion, ARModel,
+from ship_motion import (make_windows, synthetic_wave_motion, NaiveModel, ARModel,
                          LinearWindowModel, KalmanModel, SimpleGRU, evaluate)
 
 
@@ -400,3 +400,20 @@ def test_resample_irregular():
             resample_irregular(bad_time, bad_values, dt=bad_dt)
     with pytest.raises(ValueError):
         resample_irregular([0.0, 1.0], [1.0, 2.0], dt=1.0, max_gap=-1.0)
+
+
+def test_naive_baselines():
+    import pytest
+    s = np.arange(10.0)
+    assert NaiveModel().fit(s).predict_one(s) == 9.0
+    assert np.allclose(NaiveModel().forecast(s, steps=3), [9.0, 9.0, 9.0])
+    seasonal = NaiveModel(period=4).fit(s)
+    assert seasonal.predict_one(s) == 6.0
+    assert np.allclose(seasonal.forecast(s, steps=6),
+                       [6.0, 7.0, 8.0, 9.0, 6.0, 7.0])
+    with pytest.raises(ValueError):
+        NaiveModel(period=0)
+    with pytest.raises(ValueError):
+        NaiveModel(period=4).predict_one(s[:3])
+    with pytest.raises(ValueError):
+        NaiveModel().forecast(s, steps=0)

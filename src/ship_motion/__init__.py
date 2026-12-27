@@ -2,7 +2,7 @@
 from .data import (make_windows, load_csv_series, load_csv_channels,
                    load_ais_track, resample_irregular,
                    synthetic_wave_motion)
-from .models import (ARModel, VARModel, DirectVARModel, ARXModel,
+from .models import (NaiveModel, ARModel, VARModel, DirectVARModel, ARXModel,
                      LinearWindowModel, KalmanModel, SimpleGRU)
 from .metrics import (rmse, mae, correlation, evaluate,
                       conformal_interval, interval_coverage,
@@ -12,7 +12,7 @@ from .metrics import (rmse, mae, correlation, evaluate,
 __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "load_ais_track", "resample_irregular",
            "synthetic_wave_motion",
-           "ARModel", "VARModel", "DirectVARModel", "ARXModel",
+           "NaiveModel", "ARModel", "VARModel", "DirectVARModel", "ARXModel",
            "LinearWindowModel", "KalmanModel",
            "SimpleGRU",
            "rmse", "mae", "correlation", "evaluate",

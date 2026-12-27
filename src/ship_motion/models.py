@@ -1,5 +1,50 @@
-"""Baseline predictors: AR, VAR, direct VAR, ARX, ridge, Kalman, GRU."""
+"""Baseline predictors: naive, AR, VAR, direct VAR, ARX, ridge, Kalman, GRU."""
 import numpy as np
+
+
+class NaiveModel:
+    """Persistence / seasonal-naive baseline: repeat a past value.
+
+    ``period=1`` is persistence (next value = last value); ``period>1``
+    is seasonal naive (next value = value one period ago, forecasts
+    cycle through the last period). Every fancier model should beat
+    this before claiming skill, especially at short horizons where
+    persistence is hard to beat on smooth motion. ``period`` is in
+    samples (e.g. dominant wave period / dt) and must be chosen from
+    training data or physics, not tuned on the test set. On broadband
+    seas seasonal naive can be far worse than persistence -- wave
+    motion is not strictly periodic (see README).
+    """
+
+    def __init__(self, period=1):
+        if period < 1 or int(period) != period:
+            raise ValueError("period must be a positive integer (samples)")
+        self.period = int(period)
+
+    def fit(self, series):
+        s = np.asarray(series, dtype=float)
+        if s.ndim != 1 or len(s) < self.period:
+            raise ValueError("need a 1-D series at least period long")
+        if not np.isfinite(s).all():
+            raise ValueError("series must be finite")
+        return self
+
+    def _cycle(self, history):
+        h = np.asarray(history, dtype=float)
+        if h.ndim != 1 or len(h) < self.period:
+            raise ValueError("history must be 1-D, at least period long")
+        if not np.isfinite(h).all():
+            raise ValueError("history must be finite")
+        return h[-self.period:]
+
+    def predict_one(self, history):
+        return float(self._cycle(history)[0])
+
+    def forecast(self, history, steps):
+        if steps < 1:
+            raise ValueError("steps must be >= 1")
+        cycle = self._cycle(history)
+        return cycle[np.arange(steps) % self.period]
 
 
 class ARModel:

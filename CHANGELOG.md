@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `NaiveModel`: persistence (`period=1`) and seasonal-naive
+  (`period>1`, in samples) baselines with the same
+  fit/predict_one/forecast shape as the other models. On the
+  synthetic benchmark persistence scores one-step heave RMSE
+  0.0665 m (AR(32): 0.0133 m); seasonal naive at the 8 s peak
+  period scores 0.84 m -- broadband seas are not strictly
+  periodic, documented in the README
+
 - `resample_irregular`: linearly resample irregularly sampled data
   (AIS fixes, dropped MRU frames) onto a fixed-step grid for the
   fixed-step baselines; `max_gap` turns grid points inside a long
