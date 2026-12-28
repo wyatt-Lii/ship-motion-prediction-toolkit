@@ -72,7 +72,8 @@ print(model.forecast(heave[-32:], steps=10))
   use PyTorch for production)
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`,
   split-conformal prediction intervals (`conformal_interval`,
-  `interval_coverage`), motion-sickness dose (`motion_sickness_dose`,
+  `interval_coverage`), rolling-origin backtests
+  (`rolling_origin_backtest`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
@@ -242,6 +243,30 @@ is already larger than the AR(32) one-step RMSE above. Interpolating
 across the dropout instead scores RMSE 1.11 m inside it, worse than
 predicting the mean (heave std 0.70 m). Split training windows at
 NaN gaps; do not train through them.
+
+## Rolling-origin backtest (honest evaluation)
+
+Every number above comes from one train/test split -- one segment of
+one sea state. `rolling_origin_backtest(series, make_model, horizon,
+initial_train, step)` refits a fresh model at many origins on past
+samples only and scores each horizon separately, which is the
+leakage-safe protocol a claimed improvement should survive before it
+is believed (`refit=False` instead freezes the first fit, as deployed
+between retrains). On synthetic heave (n=5000, initial train 2000,
+30 origins every 10 s, horizon 5 s), per-horizon RMSE in metres:
+
+| horizon | AR(32) | persistence |
+|---|---|---|
+| 0.1 s | 0.0111 | 0.0522 |
+| 0.5 s | 0.0274 | 0.2548 |
+| 1.0 s | 0.0731 | 0.4940 |
+| 2.0 s | 0.2029 | 0.9523 |
+| 5.0 s | 0.3765 | 1.3353 |
+
+The 0.1 s AR score (0.0111) is better than the single-split headline
+(0.0133) -- split choice alone moves the number by ~20%, which is
+exactly why one split is not evidence. Per-horizon scores are the
+honest read; the pooled RMSE double-counts overlapping horizons.
 
 ## Roadmap
 

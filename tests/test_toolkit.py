@@ -417,3 +417,42 @@ def test_naive_baselines():
         NaiveModel(period=4).predict_one(s[:3])
     with pytest.raises(ValueError):
         NaiveModel().forecast(s, steps=0)
+
+
+def test_rolling_origin_backtest():
+    import pytest
+    from ship_motion import rolling_origin_backtest
+    s = np.arange(20.0)
+    # Persistence on a unit ramp misses by exactly the horizon step.
+    out = rolling_origin_backtest(s, NaiveModel, horizon=3,
+                                  initial_train=10, step=5)
+    assert np.array_equal(out["origins"], [10, 15])
+    assert out["y_true"].shape == (2, 3)
+    assert np.allclose(out["rmse_by_horizon"], [1.0, 2.0, 3.0])
+    assert np.allclose(out["mean_error_by_horizon"], [-1.0, -2.0, -3.0])
+    # Leakage guard: every fit/forecast sees only samples before its
+    # origin, and refit=True builds a fresh model per origin.
+    seen, fits = [], []
+
+    class Spy:
+        def fit(self, series):
+            fits.append(len(series))
+            return self
+
+        def forecast(self, history, steps):
+            seen.append(len(history))
+            return np.repeat(history[-1], steps)
+
+    rolling_origin_backtest(s, Spy, horizon=2, initial_train=8, step=4)
+    assert fits == [8, 12, 16] and seen == [8, 12, 16]
+    fits.clear()
+    rolling_origin_backtest(s, Spy, horizon=2, initial_train=8, step=4,
+                            refit=False)
+    assert fits == [8] and seen[-3:] == [8, 12, 16]
+    for kwargs in ({"horizon": 0}, {"step": 0},
+                   {"initial_train": 19, "horizon": 2},
+                   {"initial_train": 0}):
+        with pytest.raises(ValueError):
+            rolling_origin_backtest(s, NaiveModel, **kwargs)
+    with pytest.raises(ValueError):
+        rolling_origin_backtest(s, NaiveModel())  # instance, not factory

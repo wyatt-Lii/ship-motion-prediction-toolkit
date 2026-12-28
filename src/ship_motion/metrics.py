@@ -141,3 +141,74 @@ def quiescent_windows(channels, thresholds, dt, min_duration):
                 windows.append((start * dt, i * dt))
             start = None
     return windows
+
+
+def rolling_origin_backtest(series, make_model, horizon=1,
+                            initial_train=None, step=1, refit=True):
+    """Rolling-origin (expanding-window) backtest of a univariate model.
+
+    A single train/test split scores one sea-state segment; rolling
+    origins score many. For each origin ``t`` (starting at
+    ``initial_train``, every ``step`` samples, while a full ``horizon``
+    fits), a fresh model from the zero-argument factory ``make_model``
+    is fit on ``series[:t]`` only and forecasts ``horizon`` steps from
+    that same history -- no future sample ever enters fit or forecast,
+    which is the leakage this protocol exists to prevent. With
+    ``refit=False`` the model is fit once on the initial window and
+    only the forecast history expands (cheaper; scores a frozen model,
+    as deployed between retrains).
+
+    ``make_model`` must return an object with ``fit(series)`` and
+    ``forecast(history, steps)`` returning ``steps`` values -- the
+    shape of ``NaiveModel`` / ``ARModel`` / ``KalmanModel`` here.
+    ``initial_train`` defaults to half the series.
+
+    Returns a dict: ``origins`` (first forecast index per origin),
+    ``y_true`` / ``y_pred`` of shape ``(n_origins, horizon)``,
+    ``rmse_by_horizon`` / ``mae_by_horizon`` /
+    ``mean_error_by_horizon`` (signed, prediction minus truth, so a
+    drifting bias at long horizons is visible), and overall ``rmse`` /
+    ``mae`` pooled over origins and horizons. Overlapping horizons
+    (``step < horizon``) share truth samples, so per-horizon scores
+    are the honest read; the pooled number double-counts.
+    """
+    s = np.asarray(series, float)
+    if s.ndim != 1 or s.size == 0 or not np.isfinite(s).all():
+        raise ValueError("series must be finite 1-D")
+    for name, value in (("horizon", horizon), ("step", step)):
+        if int(value) != value or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    horizon, step = int(horizon), int(step)
+    if initial_train is None:
+        initial_train = len(s) // 2
+    if int(initial_train) != initial_train or initial_train < 1:
+        raise ValueError("initial_train must be a positive integer")
+    initial_train = int(initial_train)
+    if initial_train + horizon > len(s):
+        raise ValueError("initial_train + horizon exceeds series length")
+    if not callable(make_model):
+        raise ValueError("make_model must be a zero-argument factory")
+    origins = np.arange(initial_train, len(s) - horizon + 1, step)
+    y_true = np.stack([s[t:t + horizon] for t in origins])
+    y_pred = np.empty_like(y_true)
+    model = None
+    for i, t in enumerate(origins):
+        if refit or model is None:
+            model = make_model()
+            model.fit(s[:t])
+        pred = np.asarray(model.forecast(s[:t], steps=horizon), float)
+        if pred.shape != (horizon,) or not np.isfinite(pred).all():
+            raise ValueError(
+                "model.forecast must return horizon finite values")
+        y_pred[i] = pred
+    err = y_pred - y_true
+    return {
+        "origins": origins,
+        "y_true": y_true,
+        "y_pred": y_pred,
+        "rmse_by_horizon": np.sqrt(np.mean(err ** 2, axis=0)),
+        "mae_by_horizon": np.mean(np.abs(err), axis=0),
+        "mean_error_by_horizon": np.mean(err, axis=0),
+        "rmse": float(np.sqrt(np.mean(err ** 2))),
+        "mae": float(np.mean(np.abs(err))),
+    }

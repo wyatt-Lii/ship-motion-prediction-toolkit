@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `rolling_origin_backtest`: expanding-window backtest that refits a
+  fresh model at each origin on past samples only (leakage-safe;
+  `refit=False` freezes the first fit) and reports per-horizon
+  RMSE/MAE/signed mean error. On synthetic heave (30 origins, 5 s
+  horizon) AR(32) scores 0.0111 m at 0.1 s vs the single-split
+  headline 0.0133 m -- split choice alone moves the number ~20%,
+  documented in the README
+
 - `NaiveModel`: persistence (`period=1`) and seasonal-naive
   (`period>1`, in samples) baselines with the same
   fit/predict_one/forecast shape as the other models. On the
