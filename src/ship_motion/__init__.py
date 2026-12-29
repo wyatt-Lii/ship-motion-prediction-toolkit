@@ -4,7 +4,7 @@ from .data import (make_windows, load_csv_series, load_csv_channels,
                    synthetic_wave_motion)
 from .models import (NaiveModel, ARModel, VARModel, DirectVARModel, ARXModel,
                      LinearWindowModel, KalmanModel, SimpleGRU)
-from .metrics import (rmse, mae, correlation, evaluate,
+from .metrics import (rmse, mae, correlation, evaluate, mase, rmsse,
                       conformal_interval, interval_coverage,
                       motion_sickness_dose, vomiting_incidence,
                       quiescent_windows, rolling_origin_backtest)
@@ -15,7 +15,7 @@ __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "NaiveModel", "ARModel", "VARModel", "DirectVARModel", "ARXModel",
            "LinearWindowModel", "KalmanModel",
            "SimpleGRU",
-           "rmse", "mae", "correlation", "evaluate",
+           "rmse", "mae", "correlation", "evaluate", "mase", "rmsse",
            "conformal_interval", "interval_coverage",
            "motion_sickness_dose", "vomiting_incidence",
            "quiescent_windows", "rolling_origin_backtest"]

@@ -31,6 +31,47 @@ def evaluate(y, yhat):
             "corr": correlation(y, yhat)}
 
 
+def _naive_scale(y_train, period, squared):
+    if int(period) != period or period < 1:
+        raise ValueError("period must be a positive integer")
+    period = int(period)
+    train = np.asarray(y_train, float)
+    if train.ndim != 1 or train.size <= period or not np.isfinite(train).all():
+        raise ValueError("y_train must be finite 1-D, longer than period")
+    diffs = train[period:] - train[:-period]
+    scale = float(np.mean(diffs ** 2) if squared else np.mean(np.abs(diffs)))
+    if scale == 0.0:
+        raise ValueError("y_train naive scale is zero (constant at this period)")
+    return scale
+
+
+def mase(y, yhat, y_train, period=1):
+    """Mean absolute scaled error (Hyndman & Koehler, 2006).
+
+    MAE divided by the in-sample MAE of the naive forecast on
+    ``y_train`` (``period=1`` persistence, ``period>1`` seasonal
+    naive, in samples). Scale-free, so heave in metres and pitch in
+    degrees become comparable, and values below 1 beat the naive
+    forecast *on the training segment* -- not necessarily on the
+    test segment: if the sea state roughens after the split, even
+    persistence itself can score above 1 out of sample, which is a
+    useful shift alarm rather than a contradiction. The scale must
+    come from training data only; scaling by test data leaks.
+    """
+    return mae(y, yhat) / _naive_scale(y_train, period, squared=False)
+
+
+def rmsse(y, yhat, y_train, period=1):
+    """Root mean squared scaled error, the squared-error twin of MASE.
+
+    RMSE divided by the in-sample naive RMSE on ``y_train``; same
+    reading as :func:`mase` (below 1 beats in-sample naive), but
+    penalises the occasional large miss the way RMSE does, so the
+    pair separates "usually better" from "sometimes much worse".
+    """
+    return rmse(y, yhat) / np.sqrt(_naive_scale(y_train, period, squared=True))
+
+
 def conformal_interval(y_cal, yhat_cal, yhat, level=0.9):
     """Split-conformal prediction interval from calibration residuals.
 

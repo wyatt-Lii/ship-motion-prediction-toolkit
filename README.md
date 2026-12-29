@@ -71,7 +71,9 @@ print(model.forecast(heave[-32:], steps=10))
   (pure-NumPy GRU with manual BPTT + Adam, for teaching/baselines;
   use PyTorch for production)
 - `ship_motion.metrics` — RMSE, MAE, correlation, `evaluate()`,
-  split-conformal prediction intervals (`conformal_interval`,
+  scale-free MASE/RMSSE against the in-sample naive forecast
+  (`mase`, `rmsse`), split-conformal prediction intervals
+  (`conformal_interval`,
   `interval_coverage`), rolling-origin backtests
   (`rolling_origin_backtest`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
@@ -267,6 +269,18 @@ The 0.1 s AR score (0.0111) is better than the single-split headline
 (0.0133) -- split choice alone moves the number by ~20%, which is
 exactly why one split is not evidence. Per-horizon scores are the
 honest read; the pooled RMSE double-counts overlapping horizons.
+
+RMSE in metres also does not compare across channels (heave vs pitch
+in degrees) or sea states. `mase(y, yhat, y_train)` / `rmsse(...)`
+scale the error by the in-sample naive (persistence) error on the
+training segment, so below 1 beats naive on train. On the synthetic
+benchmark above: AR(32) MASE 0.229 / RMSSE 0.234, Kalman 0.365 /
+0.369 -- and persistence itself scores 1.180 / 1.170 out of sample,
+because the test segment is rougher than the training segment the
+scale came from. That is the metric working as intended: a scaled
+score above 1 for the naive forecast is a sea-state-shift alarm,
+not an arithmetic error. Scale from training data only; scaling by
+the test segment leaks.
 
 ## Roadmap
 

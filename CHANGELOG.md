@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `mase` / `rmsse`: scale-free errors against the in-sample naive
+  forecast on the training segment (Hyndman & Koehler MASE and its
+  squared twin), so heave/pitch/roll and different sea states are
+  comparable and below 1 beats in-sample naive. On the synthetic
+  benchmark AR(32) scores MASE 0.229 / RMSSE 0.234 and Kalman
+  0.365 / 0.369, while persistence itself scores 1.180 / 1.170 out
+  of sample -- the test segment is rougher than the training
+  segment, documented in the README as a shift alarm
+
 - `rolling_origin_backtest`: expanding-window backtest that refits a
   fresh model at each origin on past samples only (leakage-safe;
   `refit=False` freezes the first fit) and reports per-horizon

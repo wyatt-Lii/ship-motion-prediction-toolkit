@@ -456,3 +456,21 @@ def test_rolling_origin_backtest():
             rolling_origin_backtest(s, NaiveModel, **kwargs)
     with pytest.raises(ValueError):
         rolling_origin_backtest(s, NaiveModel())  # instance, not factory
+
+
+def test_mase_rmsse_scaled_errors():
+    import pytest
+    from ship_motion import mase, rmsse
+    train = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+    # In-sample naive MAE/RMSE on this train are both exactly 1.
+    assert mase([1.0, 1.0], [1.0, 0.0], train) == 0.5
+    assert np.isclose(rmsse([1.0, 1.0], [1.0, 0.0], train), np.sqrt(0.5))
+    # Perfect forecast scores 0; seasonal scale uses period-step diffs.
+    seasonal = np.array([0.0, 10.0, 1.0, 11.0, 2.0, 12.0])
+    assert mase([3.0], [2.0], seasonal, period=2) == 1.0
+    with pytest.raises(ValueError):
+        mase([1.0], [1.0], np.ones(5))  # zero naive scale
+    with pytest.raises(ValueError):
+        rmsse([1.0], [1.0], train, period=0)
+    with pytest.raises(ValueError):
+        mase([1.0], [1.0], train[:1])  # train not longer than period
