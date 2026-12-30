@@ -253,3 +253,123 @@ def rolling_origin_backtest(series, make_model, horizon=1,
         "rmse": float(np.sqrt(np.mean(err ** 2))),
         "mae": float(np.mean(np.abs(err))),
     }
+
+
+def _betacf(a, b, x):
+    """Continued fraction for the incomplete beta function."""
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < 1e-300:
+        d = 1e-300
+    d = 1.0 / d
+    h = d
+    for m in range(1, 201):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-300:
+            d = 1e-300
+        c = 1.0 + aa / c
+        if abs(c) < 1e-300:
+            c = 1e-300
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-300:
+            d = 1e-300
+        c = 1.0 + aa / c
+        if abs(c) < 1e-300:
+            c = 1e-300
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 3e-14:
+            break
+    return h
+
+
+def _regularized_beta(x, a, b):
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    from math import exp, lgamma, log
+    front = exp(lgamma(a + b) - lgamma(a) - lgamma(b)
+                + a * log(x) + b * log(1.0 - x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        return front * _betacf(a, b, x) / a
+    return 1.0 - front * _betacf(b, a, 1.0 - x) / b
+
+
+def _t_two_sided_p(t_stat, df):
+    x = df / (df + t_stat ** 2)
+    return float(min(1.0, max(0.0, _regularized_beta(x, df / 2.0, 0.5))))
+
+
+def diebold_mariano(y, yhat1, yhat2, horizon=1, loss="squared"):
+    """Diebold-Mariano test of equal predictive accuracy (1995).
+
+    Compares two forecasts of the same ``y`` through the loss
+    differential ``d = L(y - yhat1) - L(y - yhat2)``; the null is
+    ``mean(d) = 0``. A negative statistic means forecast 1 has the
+    lower loss. The long-run variance of ``d`` sums autocovariances
+    to lag ``horizon - 1`` (overlapping ``horizon``-step errors are
+    serially correlated by construction -- pass the forecast horizon
+    in samples, or the test overstates significance), and the
+    Harvey-Leybourne-Newbold (1997) small-sample correction scales
+    the statistic before a two-sided Student-t p-value with
+    ``n - 1`` degrees of freedom. ``loss`` is ``"squared"`` or
+    ``"absolute"``.
+
+    A small p-value says the loss gap is unlikely to be split luck;
+    it does not say the gap matters operationally, and with nested
+    models (one a special case of the other) the standard DM null
+    distribution does not apply. Identical forecasts return
+    statistic 0 and p-value 1.
+
+    Returns a dict with ``statistic``, ``p_value``,
+    ``mean_loss_diff`` (mean of ``d``, in loss units), ``n`` and
+    ``horizon``.
+    """
+    y, yhat1 = _pair(y, yhat1)
+    _, yhat2 = _pair(y, yhat2)
+    if y.ndim != 1 or not np.isfinite(y).all() \
+            or not np.isfinite(yhat1).all() \
+            or not np.isfinite(yhat2).all():
+        raise ValueError("y, yhat1 and yhat2 must be finite 1-D")
+    if int(horizon) != horizon or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
+    horizon = int(horizon)
+    n = len(y)
+    if horizon >= n:
+        raise ValueError("horizon must be smaller than len(y)")
+    if loss == "squared":
+        d = (y - yhat1) ** 2 - (y - yhat2) ** 2
+    elif loss == "absolute":
+        d = np.abs(y - yhat1) - np.abs(y - yhat2)
+    else:
+        raise ValueError('loss must be "squared" or "absolute"')
+    mean_d = float(np.mean(d))
+    if np.all(d == 0.0):
+        return {"statistic": 0.0, "p_value": 1.0,
+                "mean_loss_diff": 0.0, "n": n, "horizon": horizon}
+    centred = d - mean_d
+    long_run_var = float(np.dot(centred, centred) / n)
+    for lag in range(1, horizon):
+        cov = float(np.dot(centred[lag:], centred[:-lag]) / n)
+        long_run_var += 2.0 * cov
+    if long_run_var <= 0.0:
+        raise ValueError(
+            "loss differential has non-positive long-run variance; "
+            "the DM statistic is undefined (near-constant differential)")
+    stat = mean_d / np.sqrt(long_run_var / n)
+    # Harvey-Leybourne-Newbold small-sample correction.
+    factor = (n + 1 - 2 * horizon + horizon * (horizon - 1) / n) / n
+    if factor <= 0.0:
+        raise ValueError("series too short for this horizon")
+    stat = float(stat * np.sqrt(factor))
+    return {"statistic": stat,
+            "p_value": _t_two_sided_p(stat, n - 1),
+            "mean_loss_diff": mean_d, "n": n, "horizon": horizon}

@@ -75,7 +75,8 @@ print(model.forecast(heave[-32:], steps=10))
   (`mase`, `rmsse`), split-conformal prediction intervals
   (`conformal_interval`,
   `interval_coverage`), rolling-origin backtests
-  (`rolling_origin_backtest`), motion-sickness dose (`motion_sickness_dose`,
+  (`rolling_origin_backtest`), Diebold-Mariano equal-accuracy tests
+  (`diebold_mariano`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
@@ -281,6 +282,20 @@ scale came from. That is the metric working as intended: a scaled
 score above 1 for the naive forecast is a sea-state-shift alarm,
 not an arithmetic error. Scale from training data only; scaling by
 the test segment leaks.
+
+Is a lower RMSE real, or split luck? `diebold_mariano(y, yhat1,
+yhat2, horizon=1)` tests equal predictive accuracy from the loss
+differential (negative statistic = first forecast better), with
+autocovariances summed to lag `horizon - 1` -- pass the forecast
+horizon in samples for multi-step forecasts, since overlapping
+errors are serially correlated and ignoring that overstates
+significance -- plus the Harvey-Leybourne-Newbold small-sample
+correction. On the synthetic benchmark, AR(32) vs Kalman one-step
+gives DM = -15.6 (p < 1e-40, n = 1000): the 0.0133 vs 0.0209 m RMSE
+gap is not split luck. With n this large almost any real gap is
+"significant", so report the effect size (RMSE/MASE) next to the
+p-value; and for nested models the standard DM null distribution
+does not apply.
 
 ## Roadmap
 

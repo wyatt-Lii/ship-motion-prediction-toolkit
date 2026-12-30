@@ -474,3 +474,31 @@ def test_mase_rmsse_scaled_errors():
         rmsse([1.0], [1.0], train, period=0)
     with pytest.raises(ValueError):
         mase([1.0], [1.0], train[:1])  # train not longer than period
+
+
+def test_diebold_mariano():
+    import pytest
+    from ship_motion import diebold_mariano
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=500)
+    good = y + rng.normal(scale=0.1, size=500)
+    bad = y + rng.normal(scale=1.0, size=500)
+    res = diebold_mariano(y, good, bad)
+    assert res["statistic"] < 0 and res["p_value"] < 1e-10
+    assert res["mean_loss_diff"] < 0 and res["n"] == 500
+    # Swapping the forecasts flips the sign, same p-value.
+    swapped = diebold_mariano(y, bad, good)
+    assert np.isclose(swapped["statistic"], -res["statistic"])
+    assert np.isclose(swapped["p_value"], res["p_value"])
+    # Identical forecasts: no difference, p = 1.
+    same = diebold_mariano(y, good, good)
+    assert same["statistic"] == 0.0 and same["p_value"] == 1.0
+    # Absolute loss and a multi-step horizon both run.
+    assert diebold_mariano(y, good, bad, loss="absolute")["statistic"] < 0
+    assert diebold_mariano(y, good, bad, horizon=10)["horizon"] == 10
+    with pytest.raises(ValueError):
+        diebold_mariano(y, good, bad, loss="huber")
+    with pytest.raises(ValueError):
+        diebold_mariano(y, good, bad, horizon=500)
+    with pytest.raises(ValueError):
+        diebold_mariano(y, good, bad[:-1])

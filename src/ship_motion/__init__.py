@@ -7,7 +7,8 @@ from .models import (NaiveModel, ARModel, VARModel, DirectVARModel, ARXModel,
 from .metrics import (rmse, mae, correlation, evaluate, mase, rmsse,
                       conformal_interval, interval_coverage,
                       motion_sickness_dose, vomiting_incidence,
-                      quiescent_windows, rolling_origin_backtest)
+                      quiescent_windows, rolling_origin_backtest,
+                      diebold_mariano)
 
 __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "load_ais_track", "resample_irregular",
@@ -18,5 +19,6 @@ __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "rmse", "mae", "correlation", "evaluate", "mase", "rmsse",
            "conformal_interval", "interval_coverage",
            "motion_sickness_dose", "vomiting_incidence",
-           "quiescent_windows", "rolling_origin_backtest"]
+           "quiescent_windows", "rolling_origin_backtest",
+           "diebold_mariano"]
 __version__ = "0.1.0"

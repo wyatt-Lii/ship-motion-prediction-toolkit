@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `diebold_mariano`: Diebold-Mariano (1995) test of equal predictive
+  accuracy between two forecasts (squared or absolute loss), with
+  long-run variance summed to lag `horizon - 1` for overlapping
+  multi-step errors and the Harvey-Leybourne-Newbold (1997)
+  small-sample correction; two-sided Student-t p-value computed
+  without SciPy. On the synthetic benchmark AR(32) vs Kalman
+  one-step gives DM = -15.6 (p < 1e-40, n = 1000), so the RMSE gap
+  is not split luck; README warns that at this n significance is
+  cheap and the effect size must be reported alongside
+
 - `mase` / `rmsse`: scale-free errors against the in-sample naive
   forecast on the training segment (Hyndman & Koehler MASE and its
   squared twin), so heave/pitch/roll and different sea states are
