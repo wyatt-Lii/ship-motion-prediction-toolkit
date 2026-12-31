@@ -373,3 +373,133 @@ def diebold_mariano(y, yhat1, yhat2, horizon=1, loss="squared"):
     return {"statistic": stat,
             "p_value": _t_two_sided_p(stat, n - 1),
             "mean_loss_diff": mean_d, "n": n, "horizon": horizon}
+
+
+def _gammaincc(a, x):
+    """Regularized upper incomplete gamma Q(a, x), no SciPy.
+
+    Series expansion for x < a + 1 (computing P, then 1 - P),
+    continued fraction otherwise -- the standard split, since each
+    form converges quickly only on its own side.
+    """
+    from math import exp, lgamma, log
+    if x < 0.0 or a <= 0.0:
+        raise ValueError("a must be positive and x non-negative")
+    if x == 0.0:
+        return 1.0
+    front = exp(-x + a * log(x) - lgamma(a))
+    if x < a + 1.0:
+        term, total, n = 1.0 / a, 1.0 / a, 1
+        while n < 1000:
+            term *= x / (a + n)
+            total += term
+            if abs(term) < abs(total) * 1e-15:
+                break
+            n += 1
+        return float(min(1.0, max(0.0, 1.0 - front * total)))
+    tiny = 1e-300
+    b, c, d = x + 1.0 - a, 1.0 / tiny, 0.0
+    d = 1.0 / b if b != 0.0 else 1.0 / tiny
+    h = d
+    for i in range(1, 1000):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        if abs(d) < tiny:
+            d = tiny
+        c = b + an / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-15:
+            break
+    return float(min(1.0, max(0.0, front * h)))
+
+
+def _chi2_sf(stat, df):
+    return _gammaincc(df / 2.0, stat / 2.0)
+
+
+def giacomini_white(y, yhat1, yhat2, horizon=1, loss="squared",
+                    instruments=None):
+    """Giacomini-White test of conditional predictive ability (2006).
+
+    Diebold-Mariano asks whether two forecasts differ *on average*;
+    this asks whether the loss differential ``d = L(y - yhat1) -
+    L(y - yhat2)`` is predictable from information available when the
+    forecast was made: the null is ``E[h_t * d_t] = 0`` for
+    instruments ``h_t``. Rejection means the better model *switches*
+    with conditions the instruments capture -- exactly what a sea-state
+    shift does to a fixed baseline, and what an unconditional average
+    can hide when the two models win in different regimes and tie
+    overall.
+
+    ``instruments`` is an ``(n, q)`` array aligned with ``y``; every
+    column must be known at forecast time (using contemporaneous
+    outcomes leaks and invalidates the test). The default is a
+    constant plus the lagged loss differential, which drops the first
+    observation. The Wald statistic ``n * g' Omega^-1 g`` with
+    ``g = mean(h_t d_t)`` and a Bartlett-weighted long-run covariance
+    ``Omega`` (lags to ``horizon - 1``, for overlapping multi-step
+    errors) is chi-square with ``q`` degrees of freedom under the
+    null; the p-value needs no SciPy. ``loss`` is ``"squared"`` or
+    ``"absolute"``. Identical forecasts return statistic 0, p 1.
+
+    Returns a dict with ``statistic``, ``p_value``, ``df``, ``n``
+    (observations actually used) and ``horizon``.
+    """
+    y, yhat1 = _pair(y, yhat1)
+    _, yhat2 = _pair(y, yhat2)
+    if y.ndim != 1 or not np.isfinite(y).all() \
+            or not np.isfinite(yhat1).all() \
+            or not np.isfinite(yhat2).all():
+        raise ValueError("y, yhat1 and yhat2 must be finite 1-D")
+    if int(horizon) != horizon or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
+    horizon = int(horizon)
+    if horizon >= len(y):
+        raise ValueError("horizon must be smaller than len(y)")
+    if loss == "squared":
+        d = (y - yhat1) ** 2 - (y - yhat2) ** 2
+    elif loss == "absolute":
+        d = np.abs(y - yhat1) - np.abs(y - yhat2)
+    else:
+        raise ValueError('loss must be "squared" or "absolute"')
+    if instruments is None:
+        h = np.column_stack([np.ones(len(d) - 1), d[:-1]])
+        d = d[1:]
+    else:
+        h = np.asarray(instruments, float)
+        if h.ndim == 1:
+            h = h.reshape(-1, 1)
+        if h.ndim != 2 or h.shape[0] != len(d) or h.shape[1] == 0 \
+                or not np.isfinite(h).all():
+            raise ValueError(
+                "instruments must be finite with shape (len(y), q)")
+    n, q = h.shape
+    if n <= q:
+        raise ValueError("need more observations than instruments")
+    if np.all(d == 0.0):
+        return {"statistic": 0.0, "p_value": 1.0, "df": q,
+                "n": n, "horizon": horizon}
+    g = h * d[:, None]
+    g_mean = g.mean(axis=0)
+    centred = g - g_mean
+    omega = centred.T @ centred / n
+    for lag in range(1, horizon):
+        weight = 1.0 - lag / horizon  # Bartlett: keeps Omega PSD
+        cov = centred[lag:].T @ centred[:-lag] / n
+        omega += weight * (cov + cov.T)
+    try:
+        solved = np.linalg.solve(omega, g_mean)
+    except np.linalg.LinAlgError:
+        raise ValueError(
+            "instrument/loss covariance is singular; the GW statistic "
+            "is undefined (collinear instruments?)") from None
+    stat = float(n * g_mean @ solved)
+    if not np.isfinite(stat) or stat < 0.0:
+        raise ValueError("GW statistic is not finite and non-negative")
+    return {"statistic": stat, "p_value": _chi2_sf(stat, q),
+            "df": q, "n": n, "horizon": horizon}

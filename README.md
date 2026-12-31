@@ -76,7 +76,8 @@ print(model.forecast(heave[-32:], steps=10))
   (`conformal_interval`,
   `interval_coverage`), rolling-origin backtests
   (`rolling_origin_backtest`), Diebold-Mariano equal-accuracy tests
-  (`diebold_mariano`), motion-sickness dose (`motion_sickness_dose`,
+  (`diebold_mariano`), conditional predictive-ability tests
+  (`giacomini_white`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
@@ -296,6 +297,21 @@ gap is not split luck. With n this large almost any real gap is
 "significant", so report the effect size (RMSE/MASE) next to the
 p-value; and for nested models the standard DM null distribution
 does not apply.
+
+DM still only compares averages. `giacomini_white(y, yhat1, yhat2)`
+(Giacomini & White, 2006) tests whether the loss differential is
+predictable from instruments known at forecast time (default: a
+constant plus the lagged loss differential), i.e. whether *which*
+model wins switches with conditions -- what a sea-state shift does
+to a fixed baseline, and what an unconditional tie can hide when each
+model wins in a different regime. On the benchmark above it also
+rejects overwhelmingly (Wald statistic 244 on 2 df, p ~ 1e-53,
+n = 999), consistent with DM; its value is the case DM misses, which
+the test suite constructs explicitly: a loss differential alternating
+in sign ties on average (DM p = 0.94) while the lagged differential
+predicts the next winner (GW p < 1e-10). Instruments must be known
+when the forecast is made -- feeding contemporaneous outcomes leaks
+and invalidates the test.
 
 ## Roadmap
 

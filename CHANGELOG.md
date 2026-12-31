@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `giacomini_white`: Giacomini-White (2006) test of conditional
+  predictive ability -- whether the loss differential between two
+  forecasts is predictable from instruments known at forecast time
+  (default constant + lagged differential), the regime-switching
+  question Diebold-Mariano's unconditional average cannot see.
+  Bartlett-weighted long-run covariance to lag `horizon - 1`,
+  chi-square p-value without SciPy. On the synthetic benchmark
+  AR(32) vs Kalman gives Wald 244 (2 df, p ~ 1e-53), consistent
+  with DM; the test suite also constructs the case DM misses
+  (alternating-sign differential: DM p = 0.94, GW p < 1e-10)
+
 - `diebold_mariano`: Diebold-Mariano (1995) test of equal predictive
   accuracy between two forecasts (squared or absolute loss), with
   long-run variance summed to lag `horizon - 1` for overlapping

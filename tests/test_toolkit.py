@@ -502,3 +502,37 @@ def test_diebold_mariano():
         diebold_mariano(y, good, bad, horizon=500)
     with pytest.raises(ValueError):
         diebold_mariano(y, good, bad[:-1])
+
+
+def test_giacomini_white():
+    import pytest
+    from ship_motion import diebold_mariano, giacomini_white
+    rng = np.random.default_rng(0)
+    # Conditional-only difference: the loss differential alternates
+    # sign, so the models tie on average (DM sees nothing) but the
+    # lagged differential predicts who wins next (GW rejects).
+    t = np.arange(400)
+    d = 0.5 * (-1.0) ** t + rng.normal(scale=0.05, size=400)
+    y, yhat2 = np.zeros(400), np.ones(400)
+    yhat1 = np.sqrt(1.0 + d)
+    assert diebold_mariano(y, yhat1, yhat2)["p_value"] > 0.5
+    gw = giacomini_white(y, yhat1, yhat2)
+    assert gw["p_value"] < 1e-10 and gw["df"] == 2 and gw["n"] == 399
+    # Equally good noisy forecasts: no rejection at this seed.
+    y = rng.normal(size=500)
+    a = y + rng.normal(scale=0.5, size=500)
+    b = y + rng.normal(scale=0.5, size=500)
+    assert giacomini_white(y, a, b)["p_value"] > 0.05
+    # Identical forecasts and explicit instruments both run.
+    same = giacomini_white(y, a, a)
+    assert same["statistic"] == 0.0 and same["p_value"] == 1.0
+    const = np.ones((500, 1))
+    assert giacomini_white(y, a, b, instruments=const)["df"] == 1
+    assert giacomini_white(y, a, b, loss="absolute",
+                           horizon=10)["horizon"] == 10
+    with pytest.raises(ValueError):
+        giacomini_white(y, a, b, instruments=np.ones((499, 1)))
+    with pytest.raises(ValueError):
+        giacomini_white(y, a, b, loss="huber")
+    with pytest.raises(ValueError):
+        giacomini_white(y, a, b, horizon=500)
