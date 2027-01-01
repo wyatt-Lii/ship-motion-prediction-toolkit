@@ -77,7 +77,8 @@ print(model.forecast(heave[-32:], steps=10))
   `interval_coverage`), rolling-origin backtests
   (`rolling_origin_backtest`), Diebold-Mariano equal-accuracy tests
   (`diebold_mariano`), conditional predictive-ability tests
-  (`giacomini_white`), motion-sickness dose (`motion_sickness_dose`,
+  (`giacomini_white`), Clark-West nested-model tests
+  (`clark_west`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
@@ -296,7 +297,7 @@ gives DM = -15.6 (p < 1e-40, n = 1000): the 0.0133 vs 0.0209 m RMSE
 gap is not split luck. With n this large almost any real gap is
 "significant", so report the effect size (RMSE/MASE) next to the
 p-value; and for nested models the standard DM null distribution
-does not apply.
+does not apply (use `clark_west`, below).
 
 DM still only compares averages. `giacomini_white(y, yhat1, yhat2)`
 (Giacomini & White, 2006) tests whether the loss differential is
@@ -312,6 +313,19 @@ in sign ties on average (DM p = 0.94) while the lagged differential
 predicts the next winner (GW p < 1e-10). Instruments must be known
 when the forecast is made -- feeding contemporaneous outcomes leaks
 and invalidates the test.
+
+Nested comparisons (AR(32) vs AR(8), VAR vs its diagonal
+restriction, with vs without wave inputs) need
+`clark_west(y, yhat_small, yhat_large)` instead of DM: under the
+null the large model's extra parameters only add estimation noise,
+which biases the raw loss differential against it. Clark & West
+(2007) test an adjusted differential that adds back the squared
+forecast gap, with a one-sided p-value in favour of the large
+model. On the benchmark, AR(8) (RMSE 0.0156 m) vs AR(32)
+(0.0133 m) gives CW = 15.0 (p ~ 2e-46, n = 1000): the extra lags
+earn their keep on this sea state. Argument order matters --
+restricted forecast first -- and squared loss only, since the
+adjustment is derived for MSPE.
 
 ## Roadmap
 

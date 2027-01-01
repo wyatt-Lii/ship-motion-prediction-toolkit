@@ -503,3 +503,69 @@ def giacomini_white(y, yhat1, yhat2, horizon=1, loss="squared",
         raise ValueError("GW statistic is not finite and non-negative")
     return {"statistic": stat, "p_value": _chi2_sf(stat, q),
             "df": q, "n": n, "horizon": horizon}
+
+
+def clark_west(y, yhat_small, yhat_large, horizon=1):
+    """Clark-West test for nested forecast models (2007).
+
+    When the large model nests the small one (AR(32) vs AR(8), a
+    VAR vs its diagonal restriction, a model with vs without wave
+    inputs), Diebold-Mariano breaks: under the null the extra
+    parameters only add estimation noise, so the raw loss
+    differential is biased *against* the large model and its
+    variance collapses. Clark & West fix both by testing the
+    adjusted differential
+
+        f = e_small^2 - (e_large^2 - (yhat_small - yhat_large)^2)
+
+    whose mean is zero under the null (the small model is true)
+    and positive when the large model's extra structure genuinely
+    helps. The statistic is the t-ratio of ``mean(f)`` with a
+    long-run variance summing autocovariances to lag
+    ``horizon - 1`` (overlapping multi-step errors), and the
+    p-value is one-sided: small p rejects in favour of the large
+    model. Squared loss only -- the adjustment is derived for MSPE.
+
+    Argument order matters: pass the *restricted* (small) forecast
+    first. Identical forecasts return statistic 0 and p-value 1
+    (no evidence the extra structure helps, by construction).
+
+    Returns a dict with ``statistic``, ``p_value`` (one-sided),
+    ``mean_adjusted_diff`` (mean of ``f``, in squared units),
+    ``n`` and ``horizon``.
+    """
+    y, yhat_small = _pair(y, yhat_small)
+    _, yhat_large = _pair(y, yhat_large)
+    if y.ndim != 1 or not np.isfinite(y).all() \
+            or not np.isfinite(yhat_small).all() \
+            or not np.isfinite(yhat_large).all():
+        raise ValueError(
+            "y, yhat_small and yhat_large must be finite 1-D")
+    if int(horizon) != horizon or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
+    horizon = int(horizon)
+    n = len(y)
+    if horizon >= n:
+        raise ValueError("horizon must be smaller than len(y)")
+    if np.all(yhat_small == yhat_large):
+        return {"statistic": 0.0, "p_value": 1.0,
+                "mean_adjusted_diff": 0.0, "n": n, "horizon": horizon}
+    f = ((y - yhat_small) ** 2
+         - ((y - yhat_large) ** 2 - (yhat_small - yhat_large) ** 2))
+    mean_f = float(np.mean(f))
+    centred = f - mean_f
+    long_run_var = float(np.dot(centred, centred) / n)
+    for lag in range(1, horizon):
+        cov = float(np.dot(centred[lag:], centred[:-lag]) / n)
+        long_run_var += 2.0 * cov
+    if long_run_var <= 0.0:
+        raise ValueError(
+            "adjusted differential has non-positive long-run "
+            "variance; the Clark-West statistic is undefined "
+            "(near-constant differential)")
+    stat = float(mean_f / np.sqrt(long_run_var / n))
+    # One-sided: only a positive statistic favours the large model.
+    two_sided = _t_two_sided_p(stat, n - 1)
+    p_value = 0.5 * two_sided if stat > 0 else 1.0 - 0.5 * two_sided
+    return {"statistic": stat, "p_value": float(p_value),
+            "mean_adjusted_diff": mean_f, "n": n, "horizon": horizon}

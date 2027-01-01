@@ -536,3 +536,31 @@ def test_giacomini_white():
         giacomini_white(y, a, b, loss="huber")
     with pytest.raises(ValueError):
         giacomini_white(y, a, b, horizon=500)
+
+
+def test_clark_west():
+    import pytest
+    from ship_motion import clark_west
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=500)
+    small = y + rng.normal(scale=0.5, size=500)
+    # Large model with real signal: strong rejection, one-sided.
+    large = y + rng.normal(scale=0.1, size=500)
+    res = clark_west(y, small, large)
+    assert res["statistic"] > 0 and res["p_value"] < 1e-10
+    assert res["mean_adjusted_diff"] > 0 and res["n"] == 500
+    # Large model = small + pure noise (extra params, no signal):
+    # the adjustment must not manufacture significance.
+    noisy = small + rng.normal(scale=0.1, size=500)
+    assert clark_west(y, small, noisy)["p_value"] > 0.05
+    # Identical forecasts: no evidence for the large model.
+    same = clark_west(y, small, small)
+    assert same["statistic"] == 0.0 and same["p_value"] == 1.0
+    # Multi-step horizon runs; bad inputs raise.
+    assert clark_west(y, small, large, horizon=10)["horizon"] == 10
+    with pytest.raises(ValueError):
+        clark_west(y, small, large, horizon=500)
+    with pytest.raises(ValueError):
+        clark_west(y, small, large[:-1])
+    with pytest.raises(ValueError):
+        clark_west(y, small, np.full(500, np.nan))
