@@ -564,3 +564,29 @@ def test_clark_west():
         clark_west(y, small, large[:-1])
     with pytest.raises(ValueError):
         clark_west(y, small, np.full(500, np.nan))
+
+
+def test_combine_forecasts():
+    import pytest
+    from ship_motion import combine_forecasts, inverse_mse_weights, rmse
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=500)
+    # Uncorrelated equal errors: the average beats both members.
+    a = y + rng.normal(scale=0.5, size=500)
+    b = y + rng.normal(scale=0.5, size=500)
+    combo = combine_forecasts([a, b])
+    assert np.allclose(combo, 0.5 * (a + b))
+    assert rmse(y, combo) < min(rmse(y, a), rmse(y, b))
+    # Explicit weights are normalised; zero weight drops a model.
+    assert np.allclose(combine_forecasts([a, b], weights=[2, 0]), a)
+    # Inverse-MSE weights favour the better validation forecast and
+    # sum to one; a perfect validation forecast takes all weight.
+    w = inverse_mse_weights(y, [a, y + rng.normal(scale=0.1, size=500)])
+    assert w.sum() == 1.0 and w[1] > w[0]
+    assert np.allclose(inverse_mse_weights(y, [y, a]), [1.0, 0.0])
+    with pytest.raises(ValueError):
+        combine_forecasts([a, b], weights=[1, -1])
+    with pytest.raises(ValueError):
+        combine_forecasts([a, b[:-1]])
+    with pytest.raises(ValueError):
+        inverse_mse_weights(y[:-1], [a, b])

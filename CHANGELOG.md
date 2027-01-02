@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `combine_forecasts` / `inverse_mse_weights`: forecast combination
+  baseline (simple average, or weights proportional to inverse
+  validation MSE; zero-MSE models take all weight). On the
+  synthetic benchmark, AR(32)+Kalman weights from a validation half
+  (0.71/0.29) score RMSE 0.0141 m on the held-out half, between AR
+  alone (0.0133 m) and Kalman alone (0.0213 m) -- combination
+  honestly loses when one model dominates and errors correlate;
+  README says so and warns weights must not be fit on test data
+
 - `clark_west`: Clark-West (2007) test for nested forecast models
   (AR(32) vs AR(8), VAR vs diagonal restriction, with vs without
   exogenous inputs), where the Diebold-Mariano null distribution

@@ -569,3 +569,61 @@ def clark_west(y, yhat_small, yhat_large, horizon=1):
     p_value = 0.5 * two_sided if stat > 0 else 1.0 - 0.5 * two_sided
     return {"statistic": stat, "p_value": float(p_value),
             "mean_adjusted_diff": mean_f, "n": n, "horizon": horizon}
+
+
+def _forecast_stack(forecasts):
+    stack = np.asarray(forecasts, float)
+    if stack.ndim != 2 or stack.shape[0] == 0 or stack.shape[1] == 0 \
+            or not np.isfinite(stack).all():
+        raise ValueError(
+            "forecasts must be finite with shape (n_models, n)")
+    return stack
+
+
+def inverse_mse_weights(y_val, forecasts_val):
+    """Combination weights proportional to 1 / validation MSE.
+
+    ``forecasts_val`` has shape ``(n_models, n)`` aligned with
+    ``y_val``. The validation segment must precede (and not overlap)
+    the segment the combination is scored on: weights estimated on
+    the test segment leak and flatter the combination. A model with
+    exactly zero validation MSE takes all the weight (split equally
+    if several do), rather than dividing by zero.
+    """
+    y_val = np.asarray(y_val, float)
+    stack = _forecast_stack(forecasts_val)
+    if y_val.ndim != 1 or len(y_val) != stack.shape[1] \
+            or not np.isfinite(y_val).all():
+        raise ValueError("y_val must be finite 1-D matching forecasts")
+    mse = np.mean((stack - y_val) ** 2, axis=1)
+    perfect = mse == 0.0
+    if perfect.any():
+        return perfect / perfect.sum()
+    inv = 1.0 / mse
+    return inv / inv.sum()
+
+
+def combine_forecasts(forecasts, weights=None):
+    """Combine model forecasts by (weighted) averaging.
+
+    ``forecasts`` has shape ``(n_models, n)``; ``weights=None`` is
+    the simple average, otherwise weights are normalised to sum to
+    one and must be non-negative. Averaging is the oldest forecast
+    combination baseline (Bates & Granger, 1969) and is hard to
+    beat when model errors are imperfectly correlated -- but it
+    cannot beat the best member by much when one model dominates
+    and errors are highly correlated, as AR and Kalman errors on
+    the same series usually are. Estimate non-uniform weights on a
+    validation segment only (see :func:`inverse_mse_weights`), and
+    score the combination on data neither model nor weights saw.
+    """
+    stack = _forecast_stack(forecasts)
+    if weights is None:
+        return stack.mean(axis=0)
+    w = np.asarray(weights, float)
+    if w.ndim != 1 or len(w) != stack.shape[0] \
+            or not np.isfinite(w).all() or (w < 0).any() \
+            or w.sum() <= 0:
+        raise ValueError(
+            "weights must be non-negative, one per model, sum > 0")
+    return (w / w.sum()) @ stack

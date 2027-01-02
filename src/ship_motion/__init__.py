@@ -9,7 +9,8 @@ from .metrics import (rmse, mae, correlation, evaluate, mase, rmsse,
                       motion_sickness_dose, vomiting_incidence,
                       quiescent_windows, rolling_origin_backtest,
                       diebold_mariano, giacomini_white,
-                      clark_west)
+                      clark_west, combine_forecasts,
+                      inverse_mse_weights)
 
 __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "load_ais_track", "resample_irregular",
@@ -21,5 +22,6 @@ __all__ = ["make_windows", "load_csv_series", "load_csv_channels",
            "conformal_interval", "interval_coverage",
            "motion_sickness_dose", "vomiting_incidence",
            "quiescent_windows", "rolling_origin_backtest",
-           "diebold_mariano", "giacomini_white", "clark_west"]
+           "diebold_mariano", "giacomini_white", "clark_west",
+           "combine_forecasts", "inverse_mse_weights"]
 __version__ = "0.1.0"

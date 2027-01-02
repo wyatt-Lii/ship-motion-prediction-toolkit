@@ -78,7 +78,8 @@ print(model.forecast(heave[-32:], steps=10))
   (`rolling_origin_backtest`), Diebold-Mariano equal-accuracy tests
   (`diebold_mariano`), conditional predictive-ability tests
   (`giacomini_white`), Clark-West nested-model tests
-  (`clark_west`), motion-sickness dose (`motion_sickness_dose`,
+  (`clark_west`), forecast combination (`combine_forecasts`,
+  `inverse_mse_weights`), motion-sickness dose (`motion_sickness_dose`,
   `vomiting_incidence`, ISO 2631-1 Annex D)
 - `examples/` — `quickstart.py`, `generalization.py` (cross-sea-state),
   `horizon_benchmark.py` (multi-horizon decay), `multi_dof.py`
@@ -326,6 +327,20 @@ model. On the benchmark, AR(8) (RMSE 0.0156 m) vs AR(32)
 earn their keep on this sea state. Argument order matters --
 restricted forecast first -- and squared loss only, since the
 adjustment is derived for MSPE.
+
+Before picking a winner, try averaging: `combine_forecasts` takes a
+`(n_models, n)` stack and returns the simple average, or a weighted
+one with weights from `inverse_mse_weights(y_val, forecasts_val)`
+(proportional to 1/validation MSE). Combination is the oldest
+baseline in forecasting (Bates & Granger, 1969) and wins when model
+errors are imperfectly correlated. On this benchmark it honestly
+loses: weights estimated on heave[2000:2500] (AR 0.71 / Kalman 0.29)
+give a combined RMSE of 0.0141 m on the held-out second half,
+between AR alone (0.0133 m) and Kalman alone (0.0213 m), and the
+simple average is worse still (0.0156 m) -- one model dominates
+and the errors are highly correlated, so there is little
+diversification to harvest. Estimate weights on validation data
+only; weights fit on the test segment leak.
 
 ## Roadmap
 
